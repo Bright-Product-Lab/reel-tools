@@ -1,0 +1,73 @@
+# Sprint 01 Decision Log
+
+The package that defines the sprint is in `docs/sprint-01-package/`. This file lists what the code inspection found and the decisions made while building.
+
+## What the inspection found (2026-12-01)
+
+| Package assumption | What the repo actually has |
+|---|---|
+| TypeScript + React, `package.json`, tests, type checking, a build | A static PWA in plain JavaScript (IIFE modules on `window.RBS`). No build step, no `package.json`, no tests. Deployed to Vercel as static files. |
+| A state-management layer | `js/store.js`: localStorage with a few keys plus a tiny event bus (`RBS.on` / `RBS.emit`). |
+| Mark schema | `{id, start, end, team, category, players:[{name, number}], zoom, plays[], directions[], notes[]}`, stored per clip name in `rbs_marks_v1`. |
+| Video rendering | `js/vertical.js`: `drawFrame()` paints both the live 9:16 preview canvas and the in-browser MediaRecorder render. It also builds an ffmpeg script. |
+| Resolve hand-off | `js/handoff.js` writes a `.rbjob.lua` job. `resolve-bridge/Reel Bin Import.lua` builds the timelines inside Resolve. |
+
+---
+
+### 2026-12-01: Stay in plain JavaScript and check the types with JSDoc
+Context: the package asks for TypeScript and typed domain models, and also says "do not migrate frameworks".
+Options: (a) add TypeScript and a build step; (b) plain JS with JSDoc `@typedef` plus `// @ts-check`.
+Decision: (b).
+Why: adding a build step changes the deploy, which is a stop condition. JSDoc gives typed models without a compiler.
+Impact: the domain models live in `js/tm/domain.js` as JSDoc typedefs. Unit tests run with `node --test tests/*.test.js`. There is still no `package.json`, so the Vercel deploy is unchanged.
+Revisit when: the app moves to a framework.
+
+### 2026-12-01: Make it Hype uses a local, deterministic proposer that follows the AI contract
+Context: the package says Claude returns structured JSON edit intent. A static page can't call Claude without a server and a paid API key. Adding either is a paid infrastructure dependency, which is a stop condition.
+Decision: `TM.smartEdit.propose()` builds the proposal with rules (rank by play type and length, choose FX by style). It outputs exactly the JSON shape from PRODUCT-ARCHITECTURE.md, and the app validates it with the same validator a Claude response would go through.
+Why: the golden path runs today, the proposal can be tested with fixtures, and replacing the proposer with a Claude call later is a one-function change.
+Impact: the rationale text is written by rules, not by AI. The UI labels it "Tape Man suggests", not "AI".
+Revisit when: Rodney approves a Vercel serverless function and an Anthropic API key. **Open question 1.**
+
+### 2026-12-01: Brand values come from the existing Tape Man page in this repo
+Context: the package says to use the supplied brand assets and not invent colors or logos, but it includes no logo file and no hex values.
+Decision: use the Tape Man palette already shipped in `tap-logger-v2.html` (near-black `#0e0e0f`, panel `#1a1a1c`, line `#2c2c30`, grey `#8a8a90`, text `#f2f2f3`, record red `#e3170a` / `#a51006`) and its text wordmark ("TAPE" + red "MAN"). These become the `--tm-*` tokens. The existing RDX colors stay on the base workspace.
+Impact: the brand shows up in the header wordmark, the page title, and the new Tape Man panels (FX, Make it Hype, Wallet, Content). The base layout is unchanged.
+Revisit when: Rodney supplies the logo file (SVG or PNG). **Open question 2.**
+
+### 2026-12-01: FX is stored as optional fields on the mark
+Decision: a mark may gain `fxPresetId`, `fxParams {intensity, duration, motion, focus}`, `fxTiming` and `rank`. These fields are only present when FX has been applied.
+Why: FX belongs to the mark (SPRINT-01 §4). Optional fields keep every existing file valid.
+Impact: the JSON export and backup include these fields. Import keeps them, and a file without FX fields does not erase existing FX. The CSV export is unchanged.
+
+### 2026-12-01: Preview and render share one FX function
+Decision: `TM.fx.renderFrame()` and `TM.fx.timeAt()` are the only FX code. The Reel Marker preview canvas and Vertical Maker's `drawFrame()` (live preview and in-browser render) both call them.
+Why: SPRINT-01 §7 says no separate fake preview.
+Impact: the ffmpeg script and the Resolve job carry the FX settings as data, but they don't render FX yet (Resolve: Sprint 02). The in-browser render does render them.
+
+### 2026-12-01: Player Lock means steady framing, not auto-tracking
+Context: the README notes that auto-tracking drifted on real footage. Player Lock in FX-SYSTEM.md says "tracking/framing".
+Decision: Player Lock holds a tighter, steadied frame toward the mark's Zoom tag side (Focus: player). It does no motion tracking.
+Revisit when: tracking is reliable on real XA20 gym footage.
+
+### 2026-12-01: When tokens are spent
+| Action | Cost | When charged |
+|---|---|---|
+| FX Preview | 0 | never |
+| FX Apply | 1 (`FX_APPLICATION`) | after confirmation |
+| Approve a Make it Hype proposal | 5 (`SMART_EDIT`); a "Make it Better" revision adds 3 (`AI_HELP`) | after confirmation, when applied |
+| In-browser export (Render vertical video) | 10 (`EXPORT`) | confirmation before the render; the spend is recorded only after the file is saved |
+| Resolve hand-off | 0 | the operator's pro path stays free in Phase 1 |
+| Tape Man Content | the asset's `tokenPrice` | after confirmation |
+Why: "failed operations should not consume tokens" is met by recording the spend only after success. Balance = sum of the ledger, and no mutable balance is stored. Starting mock grant: 50 tokens.
+Revisit when: the token ledger moves to a server.
+
+### 2026-12-01: Tape Man Content is a new step with sample data
+Decision: a new rail step, Tape Man Content, plus a My Clips / Tape Man Content switch on the clip queue. The catalog is a fixed set of mock records in `js/tm/catalog.js`, clearly labeled "Sample". It has no real player names and no statistics. A mock purchase writes a ledger spend and an entitlement. No payment, no hosting, no upload.
+
+---
+
+## Open questions for Rodney
+1. Approve a Vercel serverless function + Anthropic API key so Make it Hype calls Claude? (paid dependency, stop condition)
+2. Send the Tape Man logo file. Until then, the header uses the text wordmark.
+3. Should Resolve hand-off cost tokens later, or stay free as the operator path?
