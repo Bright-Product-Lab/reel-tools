@@ -54,7 +54,8 @@ Revisit when: tracking is reliable on real XA20 gym footage.
 | Action | Cost | When charged |
 |---|---|---|
 | FX Preview | 0 | never |
-| FX Apply | 1 (`FX_APPLICATION`) | after confirmation |
+| FX Apply (putting a preset on a mark, or switching to a different preset) | 1 (`FX_APPLICATION`) | after confirmation |
+| Changing the settings of the FX already on a mark ("Update") | 0 | FX parameters stay editable |
 | Approve a Make it Hype proposal | 5 (`SMART_EDIT`); a "Make it Better" revision adds 3 (`AI_HELP`) | after confirmation, when applied |
 | In-browser export (Render vertical video) | 10 (`EXPORT`) | confirmation before the render; the spend is recorded only after the file is saved |
 | Resolve hand-off | 0 | the operator's pro path stays free in Phase 1 |
@@ -66,6 +67,10 @@ Revisit when: the token ledger moves to a server.
 Decision: a new rail step, Tape Man Content, plus a My Clips / Tape Man Content switch on the clip queue. The catalog is a fixed set of mock records in `js/tm/catalog.js`, clearly labeled "Sample". It has no real player names and no statistics. A mock purchase writes a ledger spend and an entitlement. No payment, no hosting, no upload.
 
 ---
+
+### 2026-12-01: Tests without a build system
+Decision: `tests/tm.test.js` (24 unit tests, `node --test tests/*.test.js`) and `tests/smoke_golden_path.py` (50 browser checks with Playwright + Chrome: `python3 -m http.server 8765` in the repo, then `CLIPS=<folder of mp4s> python3 tests/smoke_golden_path.py`).
+Impact: the smoke test uses synthetic clips. It proves the wiring, not how the FX look on real gym footage.
 
 ## Open questions for Rodney
 1. Approve a Vercel serverless function + Anthropic API key so Make it Hype calls Claude? (paid dependency, stop condition)

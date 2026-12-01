@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Reel Bin Studio</title>
-<meta name="description" content="Mark basketball highlights by player and turn wide clips into vertical 9:16 reels. Video stays on your device.">
+<title>Tape Man Studio</title>
+<meta name="description" content="Tape Man Studio: pick the plays, pick the player, make it hype, preview, export. Video stays on your device.">
 <meta name="theme-color" content="#0A0B0A">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Reel Bin">
+<meta name="apple-mobile-web-app-title" content="Tape Man">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -28,7 +28,7 @@
       <svg class="ico-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       <svg class="ico-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
     </button>
-    <div class="rhud"><span class="h1 mono">REEL BIN STUDIO</span><span class="h2 mono" id="railJob">NO CLIPS YET</span><span class="ticks" id="railTicks"></span></div>
+    <div class="rhud"><span class="h1 mono">TAPE MAN STUDIO</span><span class="h2 mono" id="railJob">NO CLIPS YET</span><span class="ticks" id="railTicks"></span></div>
   </div>
   <div class="items" id="railItems"></div>
   <div class="rfoot"></div>
@@ -38,7 +38,7 @@
 
 <main class="workspace" id="workspace">
   <header class="top">
-    <div class="wm">REEL BIN<span>STUDIO</span></div>
+    <div class="wm tm-wm" aria-label="Tape Man Studio">TAPE <span class="tm-red">MAN</span><span class="tm-sub">STUDIO</span></div>
     <div class="game mono" id="gameLine"></div>
     <span class="sp"></span>
     <span class="chip k-lime" id="saveChip" title="Rosters, tags and marks are saved in this browser. Video files never leave your device.">Saved on this device</span>
@@ -216,7 +216,7 @@
         <select class="select" id="filterZoom"></select>
       </div>
       <div class="tablew"><table class="mt">
-        <thead><tr><th data-col="clip">Clip</th><th data-col="category">Cat</th><th data-col="play">Play</th><th data-col="start">Start</th><th data-col="end">End</th><th data-col="player">Players</th><th data-col="zoom">Zoom</th><th data-col="direction">Direction</th><th data-col="note">Notes</th><th></th></tr></thead>
+        <thead><tr><th data-col="clip">Clip</th><th data-col="category">Cat</th><th data-col="play">Play</th><th data-col="start">Start</th><th data-col="end">End</th><th data-col="player">Players</th><th data-col="zoom">Zoom</th><th data-col="direction">Direction</th><th data-col="note">Notes</th><th data-col="fx">FX</th><th></th></tr></thead>
         <tbody id="marksBody"></tbody>
       </table></div>
       <p class="hint" id="marksEmptyHint" style="padding:0 16px 14px"></p>
@@ -404,6 +404,13 @@
 <script src="js/marker.js"></script>
 <script src="js/vertical.js"></script>
 <script src="js/handoff.js"></script>
+<script src="js/tm/pricing.js"></script>
+<script src="js/tm/tokens.js"></script>
+<script src="js/tm/domain.js"></script>
+<script src="js/tm/fx.js"></script>
+<script src="js/tm/smart-edit.js"></script>
+<script src="js/tm/catalog.js"></script>
+<script src="js/tm/app.js"></script>
 <script>
 if('serviceWorker' in navigator && location.protocol !== 'file:'){
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

@@ -1,6 +1,7 @@
 /* Offline shell cache. Bump VERSION on every release so phones pick up the new build. */
-const VERSION = 'rbs-v2.0.0';
+const VERSION = 'tm-v2.1.0';
 const SHELL = ['./', './index.html', './css/studio.css', './js/store.js', './js/shell.js', './js/marker.js', './js/vertical.js', './js/handoff.js',
+  './js/tm/pricing.js', './js/tm/tokens.js', './js/tm/domain.js', './js/tm/fx.js', './js/tm/smart-edit.js', './js/tm/catalog.js', './js/tm/app.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

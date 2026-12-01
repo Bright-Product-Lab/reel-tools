@@ -124,7 +124,7 @@
       const pr = PRESETS[m.zoom] || PRESETS.Full;
       const label = [(m.plays || [])[0], (m.players || []).map(p => p.name.split(' ')[0]).join('+')].filter(Boolean).join(' · ');
       const s = addSegment({name: c.name, fileName: file ? file.name : c.name, file, url, vw: c.vw || 0, vh: c.vh || 0, duration: c.duration || 0,
-        tIn: m.start, tOut: m.end, base: {cx: pr.cx, cy: .5, z: pr.z}, label: label || (m.category || ''), fromMark: m.id});
+        tIn: m.start, tOut: m.end, base: {cx: pr.cx, cy: .5, z: pr.z}, label: label || (m.category || ''), fromMark: m.id, mark: m});
       if(s.vw){ s.base = clampState(s, s.base); }
       made++;
     }));
@@ -393,10 +393,17 @@
   $('vFwdBtn').addEventListener('click', () => step(1));
 
   /* ------------------------------ drawing ------------------------------ */
-  function drawFrame(ctx, W, H, video, s, st){
-    const r = cropRect(s, st);
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    try{ ctx.drawImage(video, r.x, r.y, r.w, r.h, 0, 0, W, H); }catch(e){}
+  const segFx = s => (window.TM && s.mark) ? TM.domain.getFx(s.mark) : null;
+  function drawFrame(ctx, W, H, video, s, st, t){
+    const r = cropRect(s, st), f = segFx(s);
+    if(f){
+      // Tape Man FX: one renderer for preview and export (js/tm/fx.js).
+      TM.fx.renderFrame(ctx, W, H, video, r, f, (t == null ? video.currentTime : t) - s.tIn, s.tOut - s.tIn,
+        {vw: s.vw, vh: s.vh, focusX: 0.5, label: TM.fx.labelFor(s.mark)});
+    } else {
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+      try{ ctx.drawImage(video, r.x, r.y, r.w, r.h, 0, 0, W, H); }catch(e){}
+    }
     if(logo.img){
       const lw = W * logo.size, lh = lw * logo.img.height / logo.img.width, m = W * 0.045;
       const x = logo.pos.endsWith('L') ? m : logo.pos.endsWith('R') ? W - lw - m : (W - lw) / 2;
@@ -413,7 +420,7 @@
     box.style.width = (r.w * k) + 'px'; box.style.height = (r.h * k) + 'px';
     $('cropLbl').textContent = st.z.toFixed(2) + '×';
     $('vZoom').value = st.z; $('vZoomRead').textContent = st.z.toFixed(2) + '×';
-    drawFrame(pctx, prev.width, prev.height, v, s, st);
+    drawFrame(pctx, prev.width, prev.height, v, s, st, v.currentTime);
     // Sharpness readout: how far the output size has to upscale the crop.
     const up = OUT().h / r.h;
     const el = $('vSharp');
@@ -473,7 +480,8 @@
     const stopped = new Promise(res => rec.onstop = res);
     rendering = true; v.pause();
     $('vRenderBtn').disabled = true; $('vRenderBtn').textContent = 'Rendering…';
-    const total = list.reduce((a, s) => a + (s.tOut - s.tIn) / s.speed, 0);
+    const segLen = s => { const f = segFx(s); return f ? TM.fx.outputDuration(f, s.tOut - s.tIn, s.speed) : (s.tOut - s.tIn) / s.speed; };
+    const total = list.reduce((a, s) => a + segLen(s), 0);
     let doneT = 0;
     try{
       for(let i = 0; i < list.length; i++){
@@ -482,21 +490,31 @@
         if(rv.src !== s.url){ rv.src = s.url; await once(rv, 'loadedmetadata'); }
         rv.currentTime = s.tIn; await once(rv, 'seeked');
         rv.playbackRate = s.speed;
-        drawFrame(ctx, W, H, rv, s, evalCrop(s, s.tIn));
+        drawFrame(ctx, W, H, rv, s, evalCrop(s, s.tIn), s.tIn);
         if(rec.state === 'inactive') rec.start(500); else rec.resume();
+        const f = segFx(s);
+        if(f){
+          let outT = 0, last = performance.now();
+          await TM.fx.play(rv, {start: s.tIn, end: s.tOut, fx: f, baseRate: s.speed, onFrame: (tRel) => {
+            const now = performance.now(); outT += (now - last) / 1000; last = now;
+            drawFrame(ctx, W, H, rv, s, evalCrop(s, s.tIn + tRel), s.tIn + tRel);
+            $('vRenderMeter').style.width = Math.min(100, (doneT + outT) / total * 100) + '%';
+          }}).promise;
+        } else {
         await rv.play();
         await new Promise(res => {
           const tick = () => {
             const t = rv.currentTime;
-            drawFrame(ctx, W, H, rv, s, evalCrop(s, t));
+            drawFrame(ctx, W, H, rv, s, evalCrop(s, t), t);
             $('vRenderMeter').style.width = Math.min(100, (doneT + (t - s.tIn) / s.speed) / total * 100) + '%';
             if(t >= s.tOut - 0.01 || rv.ended){ res(); return; }
             rv.requestVideoFrameCallback ? rv.requestVideoFrameCallback(tick) : requestAnimationFrame(tick);
           };
           tick();
         });
+        }
         rv.pause(); rec.pause();
-        doneT += (s.tOut - s.tIn) / s.speed;
+        doneT += segLen(s);
       }
       rec.stop(); await stopped;
       const type = (mime || 'video/webm').split(';')[0];
@@ -504,6 +522,7 @@
       const blob = new Blob(chunks, {type});
       const name = 'vertical_' + (list.length === 1 ? list[0].name : 'reel_' + list.length + 'clips') + '.' + ext;
       RBS.saveFile(name, blob);
+      if(window.TM && TM.app) TM.app.chargeExport(name, list.length);
       $('vRenderMeter').style.width = '100%';
       $('vRenderStatus').textContent = `Done: ${name} (${(blob.size / 1048576).toFixed(1)} MB, ${W}×${H}).` + (ext === 'webm' ? ' This browser saves WebM; Instagram and TikTok accept it, or use the ffmpeg script for MP4.' : '');
       RBS.toast('Vertical video saved: ' + name, 'lime');
@@ -517,7 +536,11 @@
       rendering = false; $('vRenderBtn').disabled = false; $('vRenderBtn').textContent = 'Render vertical video';
     }
   }
-  $('vRenderBtn').addEventListener('click', renderAll);
+  $('vRenderBtn').addEventListener('click', () => {
+    if(rendering) return;
+    if(window.TM && TM.app) TM.app.confirmExport().then(ok => { if(ok) renderAll(); });
+    else renderAll();
+  });
 
   /* ------------------------------ keyframes JSON + ffmpeg script ------------------------------ */
   const n3 = x => Math.round(x * 1000) / 1000;
@@ -603,7 +626,7 @@
     list.forEach((s, i) => {
       const p = segPlan(s), idx = String(i + 1).padStart(2, '0');
       const vf = p.vf + (s.speed !== 1 ? ',setpts=PTS/' + s.speed : '') + logoFilter();
-      L.push(`# ${i + 1}. ${s.name}${s.label ? ' · ' + s.label : ''} | ${s.kfs.length} keyframes${p.zoomVaries ? ' | animated zoom' : ''}${s.speed !== 1 ? ' | ' + s.speed + 'x' : ''}`);
+      L.push(`# ${i + 1}. ${s.name}${s.label ? ' · ' + s.label : ''} | ${s.kfs.length} keyframes${p.zoomVaries ? ' | animated zoom' : ''}${s.speed !== 1 ? ' | ' + s.speed + 'x' : ''}${segFx(s) ? ' | FX ' + TM.fx.preset(segFx(s).presetId).name + ' (in-browser render only for now)' : ''}`);
       L.push(`render ${idx} "${(s.fileName || s.name).replace(/"/g, '')}" ${n3(s.tIn)} ${n3(p.dur)} ${n3(p.dur / s.speed)} "${vf}" "${atempo(s.speed)}"`);
       L.push(`echo "file 'part_${idx}.mp4'" >> parts.txt`);
     });
@@ -614,7 +637,7 @@
     return JSON.stringify({app: 'reel-bin-studio-web', kind: 'vertical-keyframes', version: 1, output: {format: fmtKey, w: OUT().w, h: OUT().h, fps: outFps},
       logo: logo.img ? {file: 'logo.png', position: logo.pos, widthFraction: logo.size, opacity: logo.opacity} : null,
       clips: segs.map(s => ({file: s.fileName || s.name, name: s.name, label: s.label, in: n3(s.tIn), out: n3(s.tOut), speed: s.speed,
-        source: {w: s.vw, h: s.vh}, base: s.base, keyframes: s.kfs.map(k => ({t: n3(k.t), transition: k.tr || 'smooth', cx: n3(k.cx), cy: n3(k.cy), zoom: n3(k.z), crop_px: (r => ({x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h)}))(cropRect(s, k))}))}))}, null, 2);
+        source: {w: s.vw, h: s.vh}, base: s.base, fx: segFx(s), keyframes: s.kfs.map(k => ({t: n3(k.t), transition: k.tr || 'smooth', cx: n3(k.cx), cy: n3(k.cy), zoom: n3(k.z), crop_px: (r => ({x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h)}))(cropRect(s, k))}))}))}, null, 2);
   }
   let cmdT = null;
   function updateCmd(){
@@ -650,7 +673,30 @@
     }
   });
 
-  RBS.vertical = {segs: () => segs, buildScript, buildJson, evalCrop, cropRect, format: () => Object.assign({key: fmtKey}, OUT()), formats: FORMATS, presets: PRESETS};
+  // Tape Man: load an approved Make it Hype sequence, in its order, replacing earlier mark-made clips.
+  function loadMarkSequence(ids){
+    if(!RBS.marker) return 0;
+    segs = segs.filter(s => !s.fromMark);
+    let made = 0, missing = 0;
+    ids.forEach(id => {
+      const hit = RBS.marker.findMark(id); if(!hit) return;
+      const c = hit.clip, m = hit.mark;
+      let url = c.url, file = c.file;
+      if(!url){ const own = segs.find(s => s.name === c.name && s.url); if(own){ url = own.url; file = own.file; } }
+      if(!url){ missing++; return; }
+      const pr = PRESETS[m.zoom] || PRESETS.Full;
+      const label = [(m.plays || [])[0], (m.players || []).map(p => p.name.split(' ')[0]).join('+')].filter(Boolean).join(' · ');
+      const sg = addSegment({name: c.name, fileName: file ? file.name : c.name, file, url, vw: c.vw || 0, vh: c.vh || 0, duration: c.duration || 0,
+        tIn: m.start, tOut: m.end, base: {cx: pr.cx, cy: .5, z: pr.z}, label: label || (m.category || ''), fromMark: m.id, mark: m});
+      if(sg.vw) sg.base = clampState(sg, sg.base);
+      made++;
+    });
+    activeId = null; selKf = null;
+    renderSegs();
+    if(segs.length) select(segs[0].id); else clearStage();
+    return {made, missing};
+  }
+  RBS.vertical = {segs: () => segs, buildScript, buildJson, evalCrop, cropRect, format: () => Object.assign({key: fmtKey}, OUT()), formats: FORMATS, presets: PRESETS, loadMarkSequence};
   renderPanels(); renderSegs(); refreshPlayerFilter();
   requestAnimationFrame(loop);
 })();

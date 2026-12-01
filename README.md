@@ -1,4 +1,9 @@
-# Reel Bin Studio (web)
+# Tape Man Studio (web) · formerly Reel Bin Studio
+
+**Sprint 01 (branch `tapeman-sprint-01`):** Tape Man brand layer, mark-level FX (10 presets, free preview), Make it Hype suggestions, a mock token wallet and ledger, and a sample Tape Man Content library. Everything below about Reel Bin still applies. See `docs/SPRINT-01-RESULTS.md` and `docs/SPRINT-01-DECISIONS.md`; the sprint brief is in `docs/sprint-01-package/`.
+
+Tests: `node --test tests/*.test.js` (unit) and `tests/smoke_golden_path.py` (browser, Playwright).
+
 
 Mark basketball highlights by player, then turn wide clips into vertical 9:16 reels.
 The app is a static PWA with no build step, no server, and no accounts. Video files never leave the device.

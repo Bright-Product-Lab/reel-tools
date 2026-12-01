@@ -86,7 +86,8 @@
       if(k) keyed++;
       return {id: m.id, clip: c.name, start: m.start, end: m.end, category: m.category || 'Team', team: m.team || '',
         players: (m.players || []).map(p => ({name: p.name, number: p.number || ''})), plays: m.plays || [], directions: m.directions || [],
-        notes: m.notes || [], zoom: m.zoom || 'Full', src, frames};
+        notes: m.notes || [], zoom: m.zoom || 'Full', src, frames,
+        fx: (window.TM && TM.domain.getFx(m)) || undefined, rank: m.rank != null ? m.rank : undefined};
     });
     const codec = CODEC[cfg.codec] || CODEC.h264;
     const out = cfg.out || (cfg.folder.replace(/\/+$/, '') + '/Reel Bin Renders');

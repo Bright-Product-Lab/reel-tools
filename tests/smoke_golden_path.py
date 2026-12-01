@@ -1,0 +1,245 @@
+"""Browser smoke test: Sprint 01 golden path + regression + responsive.
+Runs against a local static server. Synthetic clips: this proves the wiring, not real-footage quality."""
+import json, os, sys, time, glob
+from playwright.sync_api import sync_playwright
+
+URL = os.environ.get('URL', 'http://127.0.0.1:8765/')
+CLIPS = sorted(glob.glob(os.environ.get('CLIPS', 'testclips') + '/*.mp4'), key=lambda p: int(p.split('_')[-1].split('.')[0]))
+OUT = os.environ.get('OUT', 'smoke-out'); os.makedirs(OUT, exist_ok=True)
+results = []
+def check(name, ok, detail=''):
+    results.append((name, bool(ok), detail)); print(('PASS ' if ok else 'FAIL ') + name + (' - ' + str(detail) if detail else ''), flush=True)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(channel='chrome', headless=True, args=['--autoplay-policy=no-user-gesture-required'])
+    ctx = b.new_context(viewport={'width': 1440, 'height': 1000}, accept_downloads=True)
+    page = ctx.new_page()
+    errors = []
+    hosts = set()
+    page.on('response', lambda r: errors.append(f'HTTP {r.status} {r.url}') if r.status >= 400 else None)
+    page.on('request', lambda r: hosts.add(r.url.split('/')[2]) if r.url.startswith('http') else None)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: errors.append('console: ' + m.text) if m.type == 'error' else None)
+    page.goto(URL); page.wait_for_load_state('networkidle')
+    check('page title is Tape Man Studio', page.title() == 'Tape Man Studio', page.title())
+    check('starter tokens = 50', page.evaluate('TM.app.wallet.balance()') == 50)
+
+    # --- team + roster through the existing UI ---
+    page.fill('#teamNameInput', 'Grand Oaks'); page.dispatch_event('#teamNameInput', 'change')
+    page.fill('#opponentInput', 'Cy Springs'); page.dispatch_event('#opponentInput', 'change')
+    page.fill('#rosterList input.n[data-i="0"]', 'Player Twelve'); page.dispatch_event('#rosterList input.n[data-i="0"]', 'change')
+    page.fill('#rosterList input.no[data-i="0"]', '12'); page.dispatch_event('#rosterList input.no[data-i="0"]', 'change')
+    page.click('#addPlayerBtn')
+    page.fill('#rosterList input.n[data-i="1"]', 'Player Three'); page.dispatch_event('#rosterList input.n[data-i="1"]', 'change')
+    page.fill('#rosterList input.no[data-i="1"]', '3'); page.dispatch_event('#rosterList input.no[data-i="1"]', 'change')
+
+    # --- golden path 1-2: add 10 local clips ---
+    page.set_input_files('#clipInput', CLIPS)
+    page.wait_for_timeout(1500)
+    n = page.evaluate('RBS.marker.clips().length')
+    check('10 clips added to queue', n == 10, n)
+
+    plays = ['Dunk', 'Steal', 'Layup', '3-Pointer', 'Block', 'Assist', 'Rebound', 'Fast Break', 'Jump Shot', 'Crossover']
+    for i in range(10):
+        page.click(f'#clipList .cr >> nth={i}')
+        page.wait_for_function('document.getElementById("video").readyState >= 1')
+        page.evaluate('v => { const el = document.getElementById("video"); el.currentTime = v; }', 1.0)
+        page.wait_for_timeout(120); page.click('#markInBtn')
+        page.evaluate('v => { const el = document.getElementById("video"); el.currentTime = v; }', 4.0 + (i % 3))
+        page.wait_for_timeout(120); page.click('#markOutBtn')
+        who = '#3' if i == 2 else '#12'
+        page.click(f'.builder .rosterChips button:has-text("{who}")')
+        page.click(f'.builder .playChips button:text-is("{plays[i]}")')
+        if i % 2 == 0: page.click('.builder .zoomChips button:text-is("Zoom L")')
+        page.click('.builder .addMarkBtn')
+    total = page.evaluate('RBS.marker.clips().reduce((a,c)=>a+c.marks.length,0)')
+    check('existing marking: 10 marks added through the builder', total == 10, total)
+
+    # --- filter marks (existing) ---
+    page.click('#marksToggle'); page.wait_for_timeout(300)
+    page.select_option('#filterPlay', 'Dunk')
+    rows = page.locator('#marksBody tr').count()
+    check('existing filter by play works', rows == 1, rows)
+    page.select_option('#filterPlay', '')
+    check('FX column present in marks table', page.locator('.tm-fxcell').count() == 10)
+    page.click('.tm-fxcell >> nth=0')   # opens FX panel for the first row's mark
+    page.wait_for_timeout(400)
+
+    # --- FX: preview free, apply = 1 token with confirmation ---
+    fx_mark = page.evaluate('document.getElementById("tmFxMark").value')
+    page.click('.tm-preset[data-preset="impact_zoom"]')
+    bal0 = page.evaluate('TM.app.wallet.balance()')
+    page.click('#tmFxPreview'); page.wait_for_timeout(1200)
+    shot_preview = page.locator('#stage').screenshot(path=f'{OUT}/fx_preview_stage.png')
+    canvas_visible = page.evaluate('!document.getElementById("tmPreviewCanvas").hidden')
+    check('FX preview draws on the stage canvas', canvas_visible)
+    page.wait_for_function('document.getElementById("tmPreviewCanvas").hidden', timeout=15000)
+    check('preview spent no tokens', page.evaluate('TM.app.wallet.balance()') == bal0)
+    page.click('#tmFxApply'); page.wait_for_selector('#tmModal:not([hidden]) .tm-cost')
+    check('apply shows the cost before spending', '1 token' in page.inner_text('#tmModal .tm-cost'))
+    page.click('#tmModal [data-x="no"]')
+    check('cancel spends nothing', page.evaluate('TM.app.wallet.balance()') == bal0)
+    page.click('#tmFxApply'); page.click('#tmModal [data-x="yes"]'); page.wait_for_timeout(200)
+    check('apply spent 1 token', page.evaluate('TM.app.wallet.balance()') == bal0 - 1)
+    m = page.evaluate('id => RBS.marker.findMark(id).mark', fx_mark)
+    check('FX stored on the MARK', m.get('fxPresetId') == 'impact_zoom', m.get('fxPresetId'))
+    # params stay editable for free
+    page.click('#tmFxPanel [data-ctl="duration"][data-v="long"]')
+    page.click('#tmFxApply'); page.wait_for_timeout(200)
+    check('editing an applied FX is free', page.evaluate('TM.app.wallet.balance()') == bal0 - 1)
+    check('FX params updated', page.evaluate('id => RBS.marker.findMark(id).mark.fxParams.duration', fx_mark) == 'long')
+    # every preset renders a preview frame (render function, no tokens)
+    ok_all = page.evaluate('''() => { const v = document.getElementById('video'); const c = document.createElement('canvas'); c.width=320; c.height=180; const x=c.getContext('2d');
+       return TM.fx.PRESETS.every(p => { try{ TM.fx.renderFrame(x,320,180,v,{x:0,y:0,w:v.videoWidth,h:v.videoHeight},TM.fx.defaults(p.id),1.5,3,{vw:v.videoWidth,vh:v.videoHeight,focusX:.3,label:'#12 PLAYER TWELVE'}); return true;}catch(e){return false;} }); }''')
+    check('all 10 presets render a frame', ok_all)
+    # reset removes FX but keeps the mark
+    page.click('#tmFxReset'); page.wait_for_timeout(200)
+    m = page.evaluate('id => RBS.marker.findMark(id)', fx_mark)
+    check('reset removes FX, keeps the mark', m and not m['mark'].get('fxPresetId'))
+    page.click('.tm-preset[data-preset="slow_mo_impact"]'); page.click('#tmFxApply'); page.click('#tmModal [data-x="yes"]'); page.wait_for_timeout(200)
+
+    # --- Make it Hype: team -> #12 -> hype -> proposal -> adjust -> preview -> approve ---
+    page.click('#tmHypeTop'); page.wait_for_selector('#tmModal:not([hidden]) #tmHTeam')
+    page.click('#tmModal .tm-player:has-text("#12")')
+    cands = page.locator('#tmModal .tm-cand').count()
+    check('player #12 candidates exclude #3 mark', cands == 9, cands)
+    page.click('#tmModal [data-style="hype"]'); page.click('#tmModal [data-sec="30"]')
+    bal1 = page.evaluate('TM.app.wallet.balance()')
+    page.click('#tmHGo'); page.wait_for_selector('#tmModal .tm-seq')
+    nrows = page.locator('#tmModal .tm-seqrow').count()
+    check('structured proposal shown and reviewable', nrows >= 3, nrows)
+    check('proposal costs nothing until accepted', page.evaluate('TM.app.wallet.balance()') == bal1)
+    page.screenshot(path=f'{OUT}/hype_proposal.png')
+    # adjust: move row 2 up, change an FX
+    first_before = page.locator('#tmModal .tm-seqrow >> nth=0').get_attribute('data-id')
+    page.click('#tmModal [data-up="1"]')
+    first_after = page.locator('#tmModal .tm-seqrow >> nth=0').get_attribute('data-id')
+    check('proposal can be reordered', first_before != first_after)
+    page.select_option('#tmModal .tm-seqrow >> nth=1 >> select', 'beat_flash')
+    check('proposal still valid after adjust', page.locator('#tmModal .tm-note.bad').count() == 0)
+    # reject path
+    page.click('#tmModal [data-x="reject"]'); page.wait_for_timeout(200)
+    check('reject changes nothing', page.evaluate('TM.app.wallet.balance()') == bal1 and page.evaluate('RBS.marker.clips().every(c=>c.marks.every(m=>m.rank==null))'))
+    # again, preview, approve
+    page.click('#tmHypeTop'); page.click('#tmModal .tm-player:has-text("#12")'); page.click('#tmHGo'); page.wait_for_selector('#tmModal .tm-seq')
+    page.click('#tmModal [data-x="preview"]'); page.wait_for_timeout(1500)
+    check('sequence preview runs on stage', not page.evaluate('document.getElementById("tmPreviewBar").hidden'))
+    page.locator('#stage').screenshot(path=f'{OUT}/hype_preview_stage.png')
+    page.click('#tmPreviewStop'); page.wait_for_selector('#tmModal:not([hidden]) .tm-seq', timeout=20000)
+    check('sequence preview spent nothing', page.evaluate('TM.app.wallet.balance()') == bal1)
+    page.click('#tmModal [data-x="better"]'); page.wait_for_selector('#tmModal .tm-seq')
+    check('Make it Better shows +3 in the approve price', 'Approve & apply · 8' in page.inner_text('#tmModal [data-x="approve"]'))
+    page.click('#tmModal [data-x="approve"]'); page.wait_for_selector('#tmModal .tm-cost')
+    page.click('#tmModal [data-x="yes"]'); page.wait_for_selector('#tmModal [data-x="vertical"]')
+    check('approve spent 8 (5 smart edit + 3 AI help)', page.evaluate('TM.app.wallet.balance()') == bal1 - 8)
+    ranked = page.evaluate('RBS.marker.clips().flatMap(c=>c.marks).filter(m=>m.rank!=null).length')
+    check('approval applied ranks to marks', ranked >= 3, ranked)
+    # undo + re-approve
+    page.click('#tmModal [data-x="undo"]'); page.wait_for_timeout(200)
+    check('undo restores marks and refunds', page.evaluate('TM.app.wallet.balance()') == bal1 and page.evaluate('RBS.marker.clips().every(c=>c.marks.every(m=>m.rank==null))'))
+    page.click('#tmHypeTop'); page.click('#tmModal .tm-player:has-text("#12")'); page.click('#tmHGo'); page.wait_for_selector('#tmModal .tm-seq')
+    order = page.evaluate('[...document.querySelectorAll("#tmModal .tm-seqrow")].map(r=>r.dataset.id)')
+    page.click('#tmModal [data-x="approve"]'); page.click('#tmModal [data-x="yes"]'); page.wait_for_selector('#tmModal [data-x="vertical"]')
+    check('approve spent 5', page.evaluate('TM.app.wallet.balance()') == bal1 - 5)
+    page.click('#tmModal [data-x="vertical"]'); page.wait_for_timeout(1500)
+    vorder = page.evaluate('RBS.vertical.segs().map(s=>s.fromMark)')
+    check('Vertical Maker got the approved order', vorder == order, (vorder, order))
+    page.screenshot(path=f'{OUT}/vertical_with_fx.png')
+
+    # --- export: confirm 10 tokens, spend only after the file saves ---
+    bal2 = page.evaluate('TM.app.wallet.balance()')
+    # keep the render short: trim to the first 2 clips
+    page.evaluate('() => { const s = RBS.vertical.segs(); s.splice(2); }')
+    page.click('[data-tab="export"]'); page.click('#vRenderBtn'); page.wait_for_selector('#tmModal .tm-cost')
+    check('export shows 10 tokens first', '10 tokens' in page.inner_text('#tmModal .tm-cost'))
+    with page.expect_download(timeout=120000) as dl:
+        page.click('#tmModal [data-x="yes"]')
+    d = dl.value; path = f'{OUT}/{d.suggested_filename}'; d.save_as(path)
+    page.wait_for_timeout(500)
+    check('export spent 10 after save', page.evaluate('TM.app.wallet.balance()') == bal2 - 10)
+    check('rendered file exists', os.path.getsize(path) > 50000, os.path.getsize(path))
+    os.system(f'ffprobe -v error -show_entries format=duration:stream=width,height -of json "{path}" > {OUT}/probe.json')
+    pr = json.load(open(f'{OUT}/probe.json'))
+    check('render is 1080x1920', any(s.get('width') == 1080 and s.get('height') == 1920 for s in pr.get('streams', [])), pr)
+
+    # --- Resolve hand-off still builds a job (with FX as data) ---
+    page.evaluate('RBS.go("handoff")'); page.wait_for_timeout(300)
+    check('hand-off view renders', page.locator('#rsGo').is_visible())
+
+    # --- export / import marks with FX ---
+    page.evaluate('RBS.go("marker")'); page.click('#marksToggle'); page.wait_for_timeout(300)
+    with page.expect_download() as dl:
+        page.click('#exportJsonBtn')
+    jp = f'{OUT}/highlight_marks.json'; dl.value.save_as(jp)
+    data = json.load(open(jp))
+    withfx = [m for m in data['marks'] if m.get('fxPresetId')]
+    nofx = [m for m in data['marks'] if not m.get('fxPresetId')]
+    check('exported JSON keeps v1 shape and carries FX', data['version'] == 1 and len(data['marks']) == 10 and len(withfx) >= 3 and all('fxParams' not in m for m in nofx), len(withfx))
+    page.click('#marksClose') if page.locator('#marksClose').is_visible() else None
+    # wipe FX then import -> restored
+    page.evaluate('RBS.marker.clips().forEach(c=>c.marks.forEach(m=>TM.domain.clearFx(m))); RBS.marker.commit()')
+    page.set_input_files('#importInput', jp); page.wait_for_timeout(500)
+    restored = page.evaluate('RBS.marker.clips().flatMap(c=>c.marks).filter(m=>m.fxPresetId).length')
+    check('import restores FX', restored == len(withfx), restored)
+    # old-format file without FX does not erase FX
+    old = dict(data); old['marks'] = [{k: v for k, v in mm.items() if not k.startswith('fx') and k != 'rank'} for mm in data['marks']]
+    op = f'{OUT}/old_marks.json'; json.dump(old, open(op, 'w'))
+    page.set_input_files('#importInput', op); page.wait_for_timeout(500)
+    kept = page.evaluate('RBS.marker.clips().flatMap(c=>c.marks).filter(m=>m.fxPresetId).length')
+    check('old file without FX keeps existing FX', kept == len(withfx), kept)
+    # CSV still works
+    page.wait_for_timeout(400)
+    if page.evaluate('RBS.drawerOpen()'): page.click('#scrim', force=True); page.wait_for_timeout(300)   # existing: Export opens the step drawer
+    if not page.locator('#exportCsvBtn').is_visible(): page.click('#marksToggle'); page.wait_for_timeout(300)
+    with page.expect_download() as dl:
+        page.click('#exportCsvBtn')
+    cp = f'{OUT}/m.csv'; dl.value.save_as(cp)
+    check('CSV export unchanged header', open(cp).readline().strip() == '"clip","category","play","start","end","team","players","zoom","direction","notes"')
+
+    # --- reload persistence ---
+    page.reload(); page.wait_for_load_state('networkidle')
+    check('marks + FX persist after reload', page.evaluate('RBS.marker.clips().flatMap(c=>c.marks).filter(m=>m.fxPresetId).length') == len(withfx))
+    check('ledger persists after reload', page.evaluate('TM.app.wallet.balance()') == bal2 - 10)
+
+    # --- Tape Man Content ---
+    page.click('.tm-source [data-source="content"]'); page.wait_for_timeout(400)
+    check('source selector opens Tape Man Content', page.locator('#view-content.on').count() == 1)
+    page.fill('#tmLibQ', '#12'); page.wait_for_timeout(600)
+    hits = page.locator('.tm-asset').count()
+    check('player-first search #12', hits >= 3, hits)
+    page.fill('#tmLibQ', ''); page.wait_for_timeout(600)
+    page.click('[data-ev="ev_sample_fall"]'); page.wait_for_timeout(200)
+    bal3 = page.evaluate('TM.app.wallet.balance()')
+    page.click('[data-buy="as_fall1_c12"]'); page.wait_for_selector('#tmModal .tm-cost'); page.click('#tmModal [data-x="yes"]'); page.wait_for_timeout(300)
+    check('mock purchase spent tokens + entitlement', page.evaluate('TM.app.wallet.balance()') == bal3 - 4 and page.evaluate('TM.app.entitlements.has("as_fall1_c12")'))
+    page.screenshot(path=f'{OUT}/content.png')
+    page.click('#tmWalletBtn'); page.wait_for_timeout(300)
+    check('wallet shows bundle with 10 bonus', '+10 bonus tokens' in page.inner_text('#tmModal'))
+    page.screenshot(path=f'{OUT}/wallet.png')
+    page.click('#tmModalClose')
+
+    # --- privacy: nothing leaves the device ---
+    other = sorted({h for h in hosts if h not in ('127.0.0.1:8765', 'fonts.googleapis.com', 'fonts.gstatic.com')})
+    check('no requests to any host except this app and fonts (video stays local)', not other, other)
+
+    # --- responsive ---
+    for (w, h, name) in [(1440, 1000, 'desktop'), (820, 1180, 'tablet'), (390, 844, 'phone')]:
+        page.set_viewport_size({'width': w, 'height': h})
+        page.evaluate('RBS.go("marker")'); page.wait_for_timeout(300)
+        page.screenshot(path=f'{OUT}/{name}_marker.png', full_page=True)
+        over = page.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
+        vis = page.evaluate('''() => ['tmHypeTop','tmWalletBtn','tmFxPreview','tmFxApply'].every(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.height > 0; })''')
+        check(f'{name}: no horizontal overflow, FX + Hype + wallet controls visible', (not over) and vis, (over, vis))
+        page.click('#tmHypeTop'); page.wait_for_selector('#tmModal:not([hidden])')
+        page.screenshot(path=f'{OUT}/{name}_hype.png'); page.click('#tmModalClose')
+        page.evaluate('RBS.go("content")'); page.wait_for_timeout(300)
+        page.screenshot(path=f'{OUT}/{name}_content.png', full_page=True)
+
+    # This sandbox's network blocks Google Fonts (403); the font link is unchanged from the live app.
+    real_errors = [e for e in errors if 'fonts.googleapis.com' not in e and 'status of 403' not in e]
+    check('no page errors', not real_errors, real_errors[:5])
+    b.close()
+
+fails = [r for r in results if not r[1]]
+print(f'\n{len(results) - len(fails)}/{len(results)} passed')
+sys.exit(1 if fails else 0)

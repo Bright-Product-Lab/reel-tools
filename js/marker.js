@@ -669,6 +669,7 @@
         case 'direction': return (r.directions || []).join(', ').toLowerCase();
         case 'zoom': return r.zoom || '';
         case 'note': return (r.notes || []).join(' ').toLowerCase();
+        case 'fx': return r.fxPresetId || '';
         default: return r.clipName.toLowerCase() + ' ' + String(r.start.toFixed(2)).padStart(9, '0');
       }
     };
@@ -695,9 +696,11 @@
         <td class="n">${fmt(r.start)}</td><td class="n">${fmt(r.end)}</td><td>${who}</td><td>${esc(r.zoom || 'Full')}</td>
         <td>${(r.directions || []).map(d => `<span class="tg dir">${esc(d)}</span>`).join('')}</td>
         <td>${esc((r.notes || []).join(' · '))}</td>
+        <td><button class="tm-fxcell${r.fxPresetId ? ' on' : ''}" data-mark="${esc(r.id)}" title="${r.fxPresetId ? 'Change FX' : 'Add FX to this mark'}">${r.fxPresetId && window.TM && TM.fx.preset(r.fxPresetId) ? esc(TM.fx.preset(r.fxPresetId).name) : '+ FX'}</button></td>
         <td><button class="x" data-clip="${esc(r.clipId)}" data-i="${r.idx}" aria-label="Delete mark" title="Delete mark">×</button></td>`;
       tr.addEventListener('click', e => {
         if(e.target.closest('.x')) return;
+        if(e.target.closest('.tm-fxcell')){ setMarksOpen(false); RBS.emit('tm-fx-open', r.id); return; }
         if(r.clipId !== activeClipId) selectClip(r.clipId);
         const c = activeClip();
         if(c && c.url){
@@ -751,7 +754,8 @@
     const out = [];
     clips.forEach(c => c.marks.forEach(m => out.push({
       id: m.id, clip: c.name, category: m.category || 'Team', start: m.start, end: m.end, team: m.team || '',
-      players: m.players || [], zoom: m.zoom || 'Full', plays: m.plays || [], directions: m.directions || [], notes: m.notes || []
+      players: m.players || [], zoom: m.zoom || 'Full', plays: m.plays || [], directions: m.directions || [], notes: m.notes || [],
+      ...(window.TM ? TM.domain.fxFieldsOf(m) : {})          // Tape Man: optional FX fields, only when present
     })));
     return out;
   }
@@ -834,6 +838,7 @@
       const notes = m.notes || (m.note ? [m.note] : []);
       const fields = {start: +m.start, end: +m.end, team: m.team || '', category: m.category || 'Team', players, zoom: m.zoom || 'Full',
         plays: m.plays || [], directions: m.directions || [], notes};
+      if(window.TM) Object.assign(fields, TM.domain.fxFieldsOf(m));   // a file without FX never erases FX
       fields.plays.forEach(x => newPlays.add(x)); fields.directions.forEach(x => newDirs.add(x));
       const same = c.marks.find(x => (m.id && x.id === m.id) || (Math.abs(x.start - fields.start) < 0.01 && Math.abs(x.end - fields.end) < 0.01));
       if(same){ Object.assign(same, fields); updated++; }
@@ -897,7 +902,13 @@
   RBS.marker = {
     clips: () => clips,
     team: activeTeam,
-    teams: () => teams
+    teams: () => teams,
+    activeClip,
+    selectClip,
+    setActiveTeam(id){ if(teams.some(t => t.id === id)){ activeTeamId = id; renderTeamSelect(); renderTeamFields(); renderRoster(); updateTop(); publish(); } },
+    // Tape Man: persist + repaint after FX / rank changes made through the FX panel or Make it Hype.
+    commit(){ saveMarks(); renderMarks(); renderClipList(); renderTicks(); },
+    findMark(id){ for(const c of clips){ const m = c.marks.find(x => x.id === id); if(m) return {clip: c, mark: m}; } return null; }
   };
 
   /* ------------------------------ boot ------------------------------ */

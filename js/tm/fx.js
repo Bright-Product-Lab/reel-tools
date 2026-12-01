@@ -197,10 +197,10 @@
    */
   function play(video, o){
     const len = o.end - o.start, base = o.baseRate || 1, fr = freezeOf(o.fx, len);
-    let frozen = false, done = false, freezeUsed = false, raf = 0;
+    let frozen = false, done = false, freezeUsed = false, raf = 0, finish = () => {};
     return {
       promise: new Promise((resolve, reject) => {
-        const finish = () => { if(done) return; done = true; cancelAnimationFrame(raf); try{ video.pause(); }catch(e){} resolve(); };
+        finish = () => { if(done) return; done = true; cancelAnimationFrame(raf); try{ video.pause(); }catch(e){} resolve(); };
         const tick = () => {
           if(done) return;
           const t = video.currentTime - o.start;
@@ -225,7 +225,8 @@
         try{ video.playbackRate = base * rateAt(o.fx, 0, len); }catch(e){}
         video.play().then(() => tick(), reject);
       }),
-      stop(){ done = true; cancelAnimationFrame(raf); try{ video.pause(); }catch(e){} }
+      /** Stop early. The promise resolves, so anything awaiting it carries on. */
+      stop(){ finish(); }
     };
   }
 

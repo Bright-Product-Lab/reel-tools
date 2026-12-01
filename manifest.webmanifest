@@ -1,6 +1,6 @@
 {
-  "name": "Reel Bin Studio",
-  "short_name": "Reel Bin",
+  "name": "Tape Man Studio",
+  "short_name": "Tape Man",
   "description": "Mark highlights by player and turn wide clips into vertical 9:16 reels. Video stays on your device.",
   "start_url": "./",
   "scope": "./",

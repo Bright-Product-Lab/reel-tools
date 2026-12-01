@@ -19,6 +19,7 @@
     {id:'marker', label:'Reel Marker', icon:'marker', live:true},
     {id:'vertical', label:'Vertical Maker', icon:'vertical', live:true},
     {id:'handoff', label:'Hand-off', icon:'handoff', live:true},
+    {id:'content', label:'Tape Man Content', icon:'library', live:true},
     {sec:'IN THE MAC APP'},
     {id:'library', label:'Library', icon:'library'},
     {id:'import', label:'Import and link', icon:'import'},
@@ -28,7 +29,7 @@
     {id:'preview', label:'Preview', icon:'preview'},
     {id:'export', label:'Export + recipe', icon:'export'}
   ];
-  const state = {view:'marker', status:{marker:'MARK PLAYS', vertical:'FRAME 9:16', handoff:'TO RESOLVE'}, done:{}, next:null};
+  const state = {view:'marker', status:{marker:'MARK PLAYS', vertical:'FRAME 9:16', handoff:'TO RESOLVE', content:'SAMPLE LIBRARY'}, done:{}, next:null};
 
   function render(){
     const wrap = $('railItems');
