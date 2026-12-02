@@ -212,6 +212,18 @@ with sync_playwright() as p:
     bal3 = page.evaluate('TM.app.wallet.balance()')
     page.click('[data-buy="as_fall1_c12"]'); page.wait_for_selector('#tmModal .tm-cost'); page.click('#tmModal [data-x="yes"]'); page.wait_for_timeout(300)
     check('mock purchase spent tokens + entitlement', page.evaluate('TM.app.wallet.balance()') == bal3 - 4 and page.evaluate('TM.app.entitlements.has("as_fall1_c12")'))
+    check('unowned items offer Get, not Use', page.locator('[data-use="as_fall1_g"]').count() == 0 and page.locator('[data-buy="as_fall1_g"]').count() == 1)
+    q0 = page.evaluate('RBS.marker.clips().length')
+    with page.expect_file_chooser() as fc:
+        page.click('[data-use="as_fall1_c12"]')
+    extra = '/tmp/tapeman_sample_fall1_c12.mp4'
+    import shutil; shutil.copy(CLIPS[0], extra)
+    fc.value.set_files(extra); page.wait_for_timeout(800)
+    check('Use in project adds the owned item to My Clips', page.evaluate('RBS.marker.clips().length') == q0 + 1 and page.locator('#view-marker.on').count() == 1)
+    check('clip shows the Tape Man source badge', page.locator('#clipList .cr:has-text("tapeman_sample_fall1_c12") .badge.tm').count() == 1)
+    check('Use spent no extra tokens', page.evaluate('TM.app.wallet.balance()') == bal3 - 4)
+    page.evaluate('RBS.go("content")'); page.wait_for_timeout(300)
+    check('Owned list shows the file in My Clips', 'in My Clips: tapeman_sample_fall1_c12' in page.inner_text('#tmLibrary'))
     page.screenshot(path=f'{OUT}/content.png')
     page.click('#tmWalletBtn'); page.wait_for_timeout(300)
     check('wallet shows bundle with 10 bonus', '+10 bonus tokens' in page.inner_text('#tmModal'))

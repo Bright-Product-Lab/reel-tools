@@ -72,6 +72,11 @@ Decision: a new rail step, Tape Man Content, plus a My Clips / Tape Man Content 
 Decision: `tests/tm.test.js` (24 unit tests, `node --test tests/*.test.js`) and `tests/smoke_golden_path.py` (50 browser checks with Playwright + Chrome: `python3 -m http.server 8765` in the repo, then `CLIPS=<folder of mp4s> python3 tests/smoke_golden_path.py`).
 Impact: the smoke test uses synthetic clips. It proves the wiring, not how the FX look on real gym footage.
 
+### 2026-12-01: Demo delivery for Tape Man Content (no hosting)
+Context: hosting is deferred to Phase 4. Without it, a purchase in the demo ended at "Owned", which left the business criterion "content library demonstrates future purchase behavior" half met.
+Decision: Use in project on an owned item opens a file picker. The chosen local file joins My Clips and gets a TAPE MAN badge, and the link is saved in `tm_content_links_v1`. A file stands in for the hosted video: no upload, no storage, no payment.
+Revisit when: Phase 4 hosting (signed URLs) replaces the file picker with a download.
+
 ## Open questions for Rodney
 1. Approve a Vercel serverless function + Anthropic API key so Make it Hype calls Claude? (paid dependency, stop condition)
 2. Send the Tape Man logo file. Until then, the header uses the text wordmark.

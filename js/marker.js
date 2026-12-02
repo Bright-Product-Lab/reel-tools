@@ -327,6 +327,7 @@
         <span class="nm"><b>${esc(c.name)}</b><small>${esc(meta || '—')}</small></span>
         ${isShort ? `<span class="badge red" title="Under ${SHORT_CLIP_THRESHOLD}s, likely too short for a full play">${c.duration.toFixed(1)}s</span>` : ''}
         ${!c.url ? '<span class="badge orange" title="Marks are saved, but the video file is not loaded. Add the file again to relink it.">no file</span>' : ''}
+        ${(() => { const a = window.TM && TM.app && TM.app.sourceOf(c.name); return a ? `<span class="badge tm" title="From Tape Man Content: ${esc(a.title)}">TAPE MAN</span>` : ''; })()}
         <button class="x" title="Remove from queue" aria-label="Remove clip">×</button>`;
       row.addEventListener('click', e => { if(e.target.closest('.x')) return; selectClip(c.id); });
       row.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); selectClip(c.id); } });
@@ -905,6 +906,8 @@
     teams: () => teams,
     activeClip,
     selectClip,
+    addFiles: handleFiles,          // Tape Man Content: "Use" adds an owned item's file to My Clips
+    refreshClips: renderClipList,
     setActiveTeam(id){ if(teams.some(t => t.id === id)){ activeTeamId = id; renderTeamSelect(); renderTeamFields(); renderRoster(); updateTop(); publish(); } },
     // Tape Man: persist + repaint after FX / rank changes made through the FX panel or Make it Hype.
     commit(){ saveMarks(); renderMarks(); renderClipList(); renderTicks(); },

@@ -15,6 +15,12 @@
   const wallet = tokens.createWallet(tokens.localStorageAdapter('tm_token_ledger_v1'));
   wallet.ensureStartGrant(pricing.START_GRANT);
   const ents = catalog.createEntitlements(tokens.localStorageAdapter('tm_entitlements_v1'));
+  // Tape Man Content → My Clips: which local file stands in for which owned item (demo: no hosting, no upload).
+  const LINKS = 'tm_content_links_v1';
+  const links = () => { try{ return JSON.parse(localStorage.getItem(LINKS) || '{}'); }catch(e){ return {}; } };
+  const baseName = n => String(n).replace(/\.[^.]+$/, '');
+  function linkFiles(assetId, files){ const l = links(); Array.from(files).forEach(f => { l[baseName(f.name)] = assetId; }); try{ localStorage.setItem(LINKS, JSON.stringify(l)); }catch(e){} }
+  const linkedTo = assetId => Object.keys(links()).filter(n => links()[n] === assetId);
   const log = (event, data) => { try{ const k = 'tm_events_v1', a = JSON.parse(localStorage.getItem(k) || '[]'); a.push({event, at: new Date().toISOString(), data}); localStorage.setItem(k, JSON.stringify(a.slice(-500))); }catch(e){} };
 
   function renderWalletChip(){
@@ -384,7 +390,9 @@
         lines: [segs.length + ' clip' + (segs.length === 1 ? '' : 's') + (nfx ? ', ' + nfx + ' with FX' : ''), 'Tokens are only used if the file saves. If the render fails, nothing is spent.', 'Hand-off to Resolve stays free.']});
     },
     chargeExport(name, n){ spend(C.EXPORT, 'Export: ' + name, 'export', name); log('export', {name, clips: n}); },
-    wallet, entitlements: ents, previewMarks, openHype, openWallet
+    wallet, entitlements: ents, previewMarks, openHype, openWallet,
+    /** The owned Tape Man Content item a My Clips file came from, or null. */
+    sourceOf(clipName){ const id = links()[clipName]; return id && ents.covers(id) ? catalog.asset(id) : null; }
   };
   RBS.on('step-done', ({step}) => { if(step === 'handoff') log('resolve_handoff', {}); });
 
@@ -394,7 +402,7 @@
     const owned = ents.covers(a.id);
     return `<div class="tm-asset"><span class="tm-type">${esc(catalog.TYPE_LABEL[a.type])}</span><b>${esc(a.title)}</b><small>${esc(a.description)}</small>
       <div class="tm-assetfoot"><span class="mono">${owned ? 'Owned' : a.tokenPrice + ' tokens'}</span>
-      ${owned ? `<button class="btn sm ghost" data-use="${esc(a.id)}">Use</button>` : `<button class="btn sm tm-primary" data-buy="${esc(a.id)}">Get · ${a.tokenPrice}</button>`}</div></div>`;
+      ${owned ? `<button class="btn sm teal" data-use="${esc(a.id)}">Use in project</button>` : `<button class="btn sm tm-primary" data-buy="${esc(a.id)}">Get · ${a.tokenPrice}</button>`}</div></div>`;
   }
   function renderLibrary(){
     const root = $('tmLibrary'); if(!root) return;
@@ -417,9 +425,9 @@
       </div>
       <div class="col">
         <div class="gp"><div class="ph"><b>Owned</b><span class="mono">${myEnts.length}</span></div><div class="pb">
-          ${myEnts.length ? myEnts.map(e => { const a = catalog.asset(e.contentAssetId); return `<div class="tm-owned"><b>${esc(a ? a.title : e.contentAssetId)}</b><small>${esc(a ? catalog.TYPE_LABEL[a.type] : '')} · ${esc(new Date(e.grantedAt).toLocaleDateString())}</small></div>`; }).join('') : '<p class="hint">Nothing yet.</p>'}
+          ${myEnts.length ? myEnts.map(e => { const a = catalog.asset(e.contentAssetId); const used = linkedTo(e.contentAssetId); return `<div class="tm-owned"><b>${esc(a ? a.title : e.contentAssetId)}</b><small>${esc(a ? catalog.TYPE_LABEL[a.type] : '')} · ${esc(new Date(e.grantedAt).toLocaleDateString())}${used.length ? ' · in My Clips: ' + used.map(esc).join(', ') : ''}</small></div>`; }).join('') : '<p class="hint">Nothing yet.</p>'}
         </div></div>
-        <p class="hint" style="padding:0 6px">Phase 2 preview. These are sample records: no video is hosted yet and no payment happens. Getting an item spends mock tokens and records that you own it.</p>
+        <p class="hint" style="padding:0 6px">Demo: sample records, no hosted video, no payment. Get spends mock tokens and records that you own the item. <b>Use in project</b> then adds it to My Clips from a file on this device; nothing uploads.</p>
       </div>`;
     $('tmLibQ').oninput = e => { lib.q = e.target.value; clearTimeout(renderLibrary._t); renderLibrary._t = setTimeout(() => { renderLibrary(); const q = $('tmLibQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); };
     root.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => { lib.eventId = b.dataset.ev; lib.gameId = null; lib.q = ''; renderLibrary(); });
@@ -433,7 +441,27 @@
       catch(e){ RBS.toast(e.message, 'red'); }
       renderLibrary();
     });
-    root.querySelectorAll('[data-use]').forEach(b => b.onclick = () => RBS.toast('Owned. Hosted Tape Man video arrives in Phase 2; for now, add your own clips in My Clips.', 'orange'));
+    root.querySelectorAll('[data-use]').forEach(b => b.onclick = () => useOwned(b.dataset.use));
+  }
+  /** Owned item → My Clips. The demo stands in a file from this device for the hosted video. */
+  function useOwned(assetId){
+    const a = catalog.asset(assetId);
+    if(!a || !ents.covers(assetId)){ RBS.toast('Get this item first', 'orange'); return; }
+    const inp = $('tmUseInput');
+    inp.multiple = a.type !== 'clip';
+    inp.onchange = () => {
+      const files = Array.from(inp.files || []).filter(f => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name));
+      inp.value = '';
+      if(!files.length) return;
+      linkFiles(a.id, files);
+      RBS.go('marker');
+      RBS.marker.addFiles(files);
+      RBS.marker.refreshClips();
+      log('content_used', {asset: a.id, files: files.length});
+      RBS.toast(files.length + ' file' + (files.length === 1 ? '' : 's') + ' from “' + a.title + '” added to My Clips', 'lime');
+    };
+    RBS.toast('Pick the file on this device that stands in for “' + a.title + '” (demo: no hosted video)', 'orange');
+    inp.click();
   }
   RBS.on('view', id => { if(id === 'content') renderLibrary(); setSourceSwitch(id === 'content' ? 'content' : 'mine'); });
   function setSourceSwitch(v){ document.querySelectorAll('[data-source]').forEach(b => b.classList.toggle('on', b.dataset.source === v)); }
@@ -475,6 +503,7 @@
       <section class="view" id="view-content" aria-label="Tape Man Content">
         <div class="tm-src-top"><div class="tm-seg tm-source"><button data-source="mine">My Clips</button><button class="on" data-source="content">Tape Man Content</button></div></div>
         <div class="tm-lib" id="tmLibrary"></div>
+        <input type="file" id="tmUseInput" accept="video/*" hidden>
       </section>`);
     document.querySelectorAll('#view-content [data-source="mine"]').forEach(b => b.onclick = () => RBS.go('marker'));
 

@@ -457,6 +457,7 @@ body.marks-open{overflow:hidden}
 .tm-preview-bar span{flex:1}
 .stage.tm-previewing::after{content:'PREVIEW · FREE';position:absolute;top:10px;left:12px;z-index:6;font:700 11px/1 'JetBrains Mono',monospace;letter-spacing:.12em;color:#fff;background:var(--tm-accent);padding:5px 8px;border-radius:6px}
 .tm-source{margin-bottom:10px}
+.badge.tm{background:var(--tm-accent);color:#fff}
 .tm-fxcell{border:1px dashed var(--line-2);background:transparent;color:var(--ink-3);border-radius:8px;padding:3px 8px;font-size:12px;cursor:pointer;white-space:nowrap}
 .tm-fxcell.on{border:1px solid transparent;background:var(--tm-accent);color:#fff;font-weight:700}
 
