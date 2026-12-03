@@ -75,9 +75,16 @@ Impact: the smoke test uses synthetic clips. It proves the wiring, not how the F
 ### 2026-12-01: Demo delivery for Tape Man Content (no hosting)
 Context: hosting is deferred to Phase 4. Without it, a purchase in the demo ended at "Owned", which left the business criterion "content library demonstrates future purchase behavior" half met.
 Decision: Use in project on an owned item opens a file picker. The chosen local file joins My Clips and gets a TAPE MAN badge, and the link is saved in `tm_content_links_v1`. A file stands in for the hosted video: no upload, no storage, no payment.
-Revisit when: Phase 4 hosting (signed URLs) replaces the file picker with a download.
+Revisit when: Phase 4 hosting (signed URLs) replaces the file picker with a download. Superseded in part by the UIL entry below.
+
+### 2026-12-02: UIL constraint on hosting full games
+Context: Rodney tried hosting a full game so users could scrub footage and mark their own clips. He learned that hosting a full game violates UIL rules unless both schools give permission, plus other qualifiers. Not independently verified; recorded as stated by Rodney.
+Decision: Full-game hosting is off the roadmap. Phase 4 is not "host games". Treat the local file picker as the working model: users bring their own footage and Tape Man stores none of it. The `game` and `event_pass` sample assets in `js/tm/catalog.js` are left in place for now (docs-only change) and are flagged below.
+Impact: the Sprint 01 demo still shows full-game and event-pass items in the sample library. They imply hosting that is not planned, so do not show the demo to schools or parents as a product plan until they are removed or reframed.
+Revisit when: UIL (or both schools in writing) clears a specific hosting case, or Rodney decides on short Tape Man-made clips only.
 
 ## Open questions for Rodney
 1. Approve a Vercel serverless function + Anthropic API key so Make it Hype calls Claude? (paid dependency, stop condition)
 2. Send the Tape Man logo file. Until then, the header uses the text wordmark.
 3. Should Resolve hand-off cost tokens later, or stay free as the operator path?
+4. Remove `game` and `event_pass` from the sample catalog, or reframe the library as templates and effects packs? (code change, waiting on Rodney)
