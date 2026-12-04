@@ -33,7 +33,7 @@ Revisit when: Rodney approves a Vercel serverless function and an Anthropic API 
 Context: the package says to use the supplied brand assets and not invent colors or logos, but it includes no logo file and no hex values.
 Decision: use the Tape Man palette already shipped in `tap-logger-v2.html` (near-black `#0e0e0f`, panel `#1a1a1c`, line `#2c2c30`, grey `#8a8a90`, text `#f2f2f3`, record red `#e3170a` / `#a51006`) and its text wordmark ("TAPE" + red "MAN"). These become the `--tm-*` tokens. The existing RDX colors stay on the base workspace.
 Impact: the brand shows up in the header wordmark, the page title, and the new Tape Man panels (FX, Make it Hype, Wallet, Content). The base layout is unchanged.
-Revisit when: Rodney supplies the logo file (SVG or PNG). **Open question 2.**
+Update 2026-12-04: Rodney supplied `Tape_Mark.png` (148×98, black on transparent). It sits on a light plate in the header, saved as `icons/tape-mark.png`. It is too small for the 192/512 app icons, so those stay as they were. Revisit when a vector or 1024 px file exists.
 
 ### 2026-12-01: FX is stored as optional fields on the mark
 Decision: a mark may gain `fxPresetId`, `fxParams {intensity, duration, motion, focus}`, `fxTiming` and `rank`. These fields are only present when FX has been applied.
@@ -69,7 +69,7 @@ Decision: a new rail step, Tape Man Content, plus a My Clips / Tape Man Content 
 ---
 
 ### 2026-12-01: Tests without a build system
-Decision: `tests/tm.test.js` (24 unit tests, `node --test tests/*.test.js`) and `tests/smoke_golden_path.py` (50 browser checks with Playwright + Chrome: `python3 -m http.server 8765` in the repo, then `CLIPS=<folder of mp4s> python3 tests/smoke_golden_path.py`).
+Decision: `tests/tm.test.js` (28 unit tests, `node --test tests/*.test.js`) and `tests/smoke_golden_path.py` (63 browser checks with Playwright + Chrome: `python3 -m http.server 8765` in the repo, then `CLIPS=<folder of mp4s> python3 tests/smoke_golden_path.py`).
 Impact: the smoke test uses synthetic clips. It proves the wiring, not how the FX look on real gym footage.
 
 ### 2026-12-01: Demo delivery for Tape Man Content (no hosting)
@@ -79,12 +79,22 @@ Revisit when: Phase 4 hosting (signed URLs) replaces the file picker with a down
 
 ### 2026-12-02: UIL constraint on hosting full games
 Context: Rodney tried hosting a full game so users could scrub footage and mark their own clips. He learned that hosting a full game violates UIL rules unless both schools give permission, plus other qualifiers. Not independently verified; recorded as stated by Rodney.
-Decision: Full-game hosting is off the roadmap. Phase 4 is not "host games". Treat the local file picker as the working model: users bring their own footage and Tape Man stores none of it. The `game` and `event_pass` sample assets in `js/tm/catalog.js` are left in place for now (docs-only change) and are flagged below.
-Impact: the Sprint 01 demo still shows full-game and event-pass items in the sample library. They imply hosting that is not planned, so do not show the demo to schools or parents as a product plan until they are removed or reframed.
+Decision: Full-game hosting is off the roadmap. Phase 4 is not "host games". Users bring their own footage and Tape Man stores none of it.
+Impact: see the next entry. The earlier file-picker bridge (Use in project adding a file to My Clips, `tm_content_links_v1`) was removed.
 Revisit when: UIL (or both schools in writing) clears a specific hosting case, or Rodney decides on short Tape Man-made clips only.
 
+### 2026-12-04: Content library reframed as templates and effect packs
+Decision: `js/tm/catalog.js` now has collections (Hype Packs, Intros/Outros/Titles) and two asset types. `fx_pack`: a named list of FX slots (Game Day Hype, Clutch Moments, Spotlight Reel). Slot 0 goes to the first play, the rest cycle through the other slots in play order. `template`: intro, title card and outro, listed as Coming soon and not purchasable until Vertical Maker can render them. No clip, sequence, game or event-pass types remain, and a unit test fails if one comes back.
+Use in project on a pack: preview (free), apply to the open clip's marks (included, no extra tokens), Undo restores the exact earlier FX. Impact: the buy-to-use loop is still demonstrated end to end, with no footage involved.
+Revisit when: templates get a renderer, or packs need per-sport variants.
+
+### 2026-12-04: Make it Hype calls Claude when a key exists
+Decision: new `api/hype.js` (Vercel function). The browser sends play metadata only: opaque ids, play type, length, category, and whether a label exists. Names, jersey numbers and video never leave the device (a unit test and a browser test check this). Claude's JSON goes through `smartEdit.fromRemote()` and then the same `validate()` as the rules. If the endpoint is missing, has no key, times out or returns anything invalid, the built-in rules plan it. The proposal shows "planned by Claude" or "built-in rules". Approval cost is unchanged (5 tokens).
+Setup: add `ANTHROPIC_API_KEY` in Vercel project settings (optional `HYPE_MODEL`, default `claude-sonnet-5-5`). Without it nothing changes for users.
+Risk: a paid dependency. Each proposal and each Make it Better is one API call, so token prices should be checked against real API cost before launch.
+
 ## Open questions for Rodney
-1. Approve a Vercel serverless function + Anthropic API key so Make it Hype calls Claude? (paid dependency, stop condition)
-2. Send the Tape Man logo file. Until then, the header uses the text wordmark.
+1. Add `ANTHROPIC_API_KEY` in Vercel to turn Claude on for Make it Hype? (Answered: build it. The key is the only step left, and it is yours to add.)
+2. Logo: received and in the header. Send a larger or vector file for the app icons.
 3. Should Resolve hand-off cost tokens later, or stay free as the operator path?
-4. Remove `game` and `event_pass` from the sample catalog, or reframe the library as templates and effects packs? (code change, waiting on Rodney)
+4. Answered: reframed as templates and effect packs (done).

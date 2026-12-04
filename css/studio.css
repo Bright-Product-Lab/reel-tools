@@ -528,3 +528,13 @@ body.tm-modal-open{overflow:hidden}
   .tm-seqrow{grid-template-columns:30px minmax(0,1fr) auto}.tm-seqrow select{grid-column:2 / -1}
   .tm-actions .btn{flex:1 1 auto}
 }
+
+/* Tape Man mark: black on transparent, so it sits on a light plate on the dark header */
+.wm.tm-wm{display:flex;align-items:center}
+.wm.tm-wm .tm-logo{display:inline-flex;background:#f2f2f3;border-radius:6px;padding:3px 6px;margin:0}
+.wm.tm-wm .tm-logo img{display:block;height:34px;width:auto}
+.tm-asset.soon{opacity:.6}
+.tm-packlist{margin:10px 0;padding-left:18px;color:var(--tm-text)}
+.tm-packlist li{margin:3px 0}
+
+.tm-src{color:var(--tm-muted);font-size:11px;margin-left:6px;white-space:nowrap}

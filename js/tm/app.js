@@ -15,12 +15,6 @@
   const wallet = tokens.createWallet(tokens.localStorageAdapter('tm_token_ledger_v1'));
   wallet.ensureStartGrant(pricing.START_GRANT);
   const ents = catalog.createEntitlements(tokens.localStorageAdapter('tm_entitlements_v1'));
-  // Tape Man Content → My Clips: which local file stands in for which owned item (demo: no hosting, no upload).
-  const LINKS = 'tm_content_links_v1';
-  const links = () => { try{ return JSON.parse(localStorage.getItem(LINKS) || '{}'); }catch(e){ return {}; } };
-  const baseName = n => String(n).replace(/\.[^.]+$/, '');
-  function linkFiles(assetId, files){ const l = links(); Array.from(files).forEach(f => { l[baseName(f.name)] = assetId; }); try{ localStorage.setItem(LINKS, JSON.stringify(l)); }catch(e){} }
-  const linkedTo = assetId => Object.keys(links()).filter(n => links()[n] === assetId);
   const log = (event, data) => { try{ const k = 'tm_events_v1', a = JSON.parse(localStorage.getItem(k) || '[]'); a.push({event, at: new Date().toISOString(), data}); localStorage.setItem(k, JSON.stringify(a.slice(-500))); }catch(e){} };
 
   function renderWalletChip(){
@@ -277,14 +271,34 @@
     return {markIds: all.map(x => x.mark.id), playerIds: domain.toPlayers(team).map(p => p.id),
       marksById: Object.fromEntries(all.map(x => [x.mark.id, x.mark])), maxSeconds: 300};
   }
-  function makeProposal(variation){
+  /** Ask Claude (via /api/hype) for a proposal. Play metadata only: no names, no jersey numbers, no video. Null = use the rules. */
+  async function proposeWithClaude(input, ctx){
+    try{
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000);
+      const r = await fetch('api/hype', {method: 'POST', headers: {'content-type': 'application/json'}, signal: ctl.signal,
+        body: JSON.stringify({style: input.style, targetDuration: input.targetDuration, variation: input.variation || 0,
+          candidates: input.candidates.map(c => ({id: c.id, playType: c.playType, start: c.start, end: c.end, category: c.category, hasLabel: !!c.label}))})});
+      clearTimeout(t);
+      if(!r.ok) return {p: null, why: 'http_' + r.status};
+      const j = await r.json();
+      const p = smartEdit.fromRemote(j.proposal, input, j.model);
+      if(!p) return {p: null, why: 'unusable'};
+      const v = smartEdit.validate(p, ctx);
+      return v.ok ? {p, why: 'ok'} : {p: null, why: 'invalid: ' + v.errors.slice(0, 2).join('; ')};
+    }catch(e){ return {p: null, why: 'offline'}; }
+  }
+  async function makeProposal(variation){
+    const busy = document.querySelector('#tmModal [data-x="better"], #tmHGo'); if(busy){ busy.disabled = true; busy.textContent = 'Planning…'; }
     const team = RBS.marker.teams().find(t => t.id === hype.teamId);
     const cands = candidatesFor(team, hype.playerId).filter(c => hype.selected.has(c.id));
-    const p = smartEdit.propose({style: hype.style, playerId: hype.playerId, targetDuration: hype.seconds, candidates: cands, variation});
+    const input = {style: hype.style, playerId: hype.playerId, targetDuration: hype.seconds, candidates: cands, variation};
+    const ctx = ctxForValidation(team);
+    const remote = cands.length ? await proposeWithClaude(input, ctx) : {p: null, why: 'no_marks'};
+    const p = remote.p || smartEdit.propose(input);
     p.playerId = hype.playerId;
-    const v = smartEdit.validate(p, ctxForValidation(team));
+    const v = smartEdit.validate(p, ctx);
     hype.proposal = p; hype.errors = v.errors;
-    log('smart_edit_proposal', {style: p.style, marks: p.marks.length, variation, valid: v.ok});
+    log('smart_edit_proposal', {style: p.style, marks: p.marks.length, variation, valid: v.ok, source: p.source, remote: remote.why});
     renderProposal();
   }
   function renderProposal(){
@@ -295,7 +309,7 @@
       return a + (f ? fx.outputDuration(smartEdit.toFx(f), h.mark.end - h.mark.start, 1) : h.mark.end - h.mark.start); }, 0);
     const body = openModal('hype', smartEdit.STYLES[p.style].label + (player ? ' · ' + (player.jerseyNumber ? '#' + player.jerseyNumber + ' ' : '') + player.name : ''), `
       <ol class="tm-steps"><li class="dn">Who</li><li class="on">Suggestion</li><li>Preview &amp; approve</li></ol>
-      <p class="tm-reason"><b>Tape Man suggests:</b> ${esc(p.sequenceReason)}</p>
+      <p class="tm-reason"><b>Tape Man suggests:</b> ${esc(p.sequenceReason)} <span class="mono tm-src">${String(p.source).startsWith('claude') ? 'planned by Claude' : 'built-in rules'}</span></p>
       <div class="tm-seq">${p.marks.map((id, i) => { const h = RBS.marker.findMark(id); if(!h) return ''; const f = p.fx.find(x => x.markId === id);
         return `<div class="tm-seqrow" data-id="${esc(id)}"><span class="tm-rank mono">${i + 1}</span>
           <span class="tm-seqtxt"><b>${esc((h.mark.plays || [])[0] || 'Play')}</b><small class="mono">${esc(h.clip.name)} · ${fmt(h.mark.start)} · ${(h.mark.end - h.mark.start).toFixed(1)}s</small></span>
@@ -392,50 +406,50 @@
     chargeExport(name, n){ spend(C.EXPORT, 'Export: ' + name, 'export', name); log('export', {name, clips: n}); },
     wallet, entitlements: ents, previewMarks, openHype, openWallet,
     /** The owned Tape Man Content item a My Clips file came from, or null. */
-    sourceOf(clipName){ const id = links()[clipName]; return id && ents.covers(id) ? catalog.asset(id) : null; }
+    sourceOf(){ return null; }
   };
   RBS.on('step-done', ({step}) => { if(step === 'handoff') log('resolve_handoff', {}); });
 
-  /* ------------------------------ Tape Man Content ------------------------------ */
-  const lib = {eventId: catalog.events()[0].id, gameId: null, q: ''};
+  /* ------------------------------ Tape Man Content: templates and effect packs ------------------------------ */
+  const lib = {collectionId: catalog.collections()[0].id, q: ''};
+  const fxNames = a => (a.slots || []).map(x => fx.preset(x.presetId).name).join(' · ');
   function assetCard(a){
-    const owned = ents.covers(a.id);
-    return `<div class="tm-asset"><span class="tm-type">${esc(catalog.TYPE_LABEL[a.type])}</span><b>${esc(a.title)}</b><small>${esc(a.description)}</small>
-      <div class="tm-assetfoot"><span class="mono">${owned ? 'Owned' : a.tokenPrice + ' tokens'}</span>
-      ${owned ? `<button class="btn sm teal" data-use="${esc(a.id)}">Use in project</button>` : `<button class="btn sm tm-primary" data-buy="${esc(a.id)}">Get · ${a.tokenPrice}</button>`}</div></div>`;
+    const owned = ents.covers(a.id), soon = !catalog.available(a);
+    const foot = soon ? '<span class="chip k-blue">Coming soon</span>'
+      : `<span class="mono">${owned ? 'Owned' : a.tokenPrice + ' tokens'}</span>` +
+        (owned ? `<button class="btn sm teal" data-use="${esc(a.id)}">Use in project</button>` : `<button class="btn sm tm-primary" data-buy="${esc(a.id)}">Get · ${a.tokenPrice}</button>`);
+    return `<div class="tm-asset${soon ? ' soon' : ''}"><span class="tm-type">${esc(catalog.TYPE_LABEL[a.type])}</span><b>${esc(a.title)}</b><small>${esc(a.description)}</small>
+      ${a.slots ? `<small class="mono">${esc(fxNames(a))}</small>` : ''}<div class="tm-assetfoot">${foot}</div></div>`;
   }
   function renderLibrary(){
     const root = $('tmLibrary'); if(!root) return;
-    const evs = catalog.events(), ev = catalog.event(lib.eventId);
-    const games = catalog.gamesFor(lib.eventId);
-    const results = lib.q ? catalog.searchPlayer(lib.q) : null;
-    const assets = results || catalog.assetsFor(lib.eventId, lib.gameId);
+    const cols = catalog.collections(), col = catalog.collection(lib.collectionId);
+    const results = lib.q ? catalog.search(lib.q) : null;
+    const assets = results || catalog.assetsIn(lib.collectionId);
     const myEnts = ents.list();
     root.innerHTML = `
       <div class="col">
-        <div class="gp"><div class="ph"><b>Find a player</b></div><div class="pb">
-          <input class="inp" id="tmLibQ" style="width:100%" placeholder="Jersey number, e.g. #12, or team + number" value="${esc(lib.q)}">
-          <p class="hint" style="margin-top:8px">Search looks at jersey numbers and team tags across every event.</p></div></div>
-        <div class="gp"><div class="ph"><b>Events</b></div><div class="pb tm-events">${evs.map(e => `<button class="tm-event${e.id === lib.eventId && !results ? ' on' : ''}" data-ev="${esc(e.id)}"><b>${esc(e.name)}</b><small>${esc(e.dateStart)} · ${esc(e.venue)} · ${esc(e.sport)}</small></button>`).join('')}</div></div>
+        <div class="gp"><div class="ph"><b>Search</b></div><div class="pb">
+          <input class="inp" id="tmLibQ" style="width:100%" placeholder="e.g. slow motion, recruiting, intro" value="${esc(lib.q)}">
+          <p class="hint" style="margin-top:8px">Searches names, tags and effects. Tape Man sells styles, not footage: you bring your own video.</p></div></div>
+        <div class="gp"><div class="ph"><b>Collections</b></div><div class="pb tm-events">${cols.map(c => `<button class="tm-event${c.id === lib.collectionId && !results ? ' on' : ''}" data-col="${esc(c.id)}"><b>${esc(c.name)}</b><small>${esc(c.blurb)}</small></button>`).join('')}</div></div>
       </div>
       <div class="col">
-        <div class="gp"><div class="ph"><b>${results ? 'Results for “' + esc(lib.q) + '”' : esc(ev.name)}</b><span class="mono">${assets.length}</span><span class="sp"></span><span class="chip k-orange">Sample data</span></div>
-          ${results ? '' : `<div class="pb"><div class="tm-seg">${[{id: null, label: 'All games'}].concat(games.map(g => ({id: g.id, label: g.teamA.replace('Sample Team ', '') + ' vs ' + g.teamB.replace('Sample Team ', '')}))).map(g => `<button class="${g.id === lib.gameId ? 'on' : ''}" data-game="${esc(g.id || '')}">${esc(g.label)}</button>`).join('')}</div></div>`}
+        <div class="gp"><div class="ph"><b>${results ? 'Results for “' + esc(lib.q) + '”' : esc(col.name)}</b><span class="mono">${assets.length}</span><span class="sp"></span><span class="chip k-orange">Sample data</span></div>
           <div class="pb tm-assets">${assets.map(assetCard).join('') || '<p class="hint">Nothing matches.</p>'}</div></div>
       </div>
       <div class="col">
         <div class="gp"><div class="ph"><b>Owned</b><span class="mono">${myEnts.length}</span></div><div class="pb">
-          ${myEnts.length ? myEnts.map(e => { const a = catalog.asset(e.contentAssetId); const used = linkedTo(e.contentAssetId); return `<div class="tm-owned"><b>${esc(a ? a.title : e.contentAssetId)}</b><small>${esc(a ? catalog.TYPE_LABEL[a.type] : '')} · ${esc(new Date(e.grantedAt).toLocaleDateString())}${used.length ? ' · in My Clips: ' + used.map(esc).join(', ') : ''}</small></div>`; }).join('') : '<p class="hint">Nothing yet.</p>'}
+          ${myEnts.length ? myEnts.map(e => { const a = catalog.asset(e.contentAssetId); return `<div class="tm-owned"><b>${esc(a ? a.title : e.contentAssetId)}</b><small>${esc(a ? catalog.TYPE_LABEL[a.type] : '')} · ${esc(new Date(e.grantedAt).toLocaleDateString())}</small></div>`; }).join('') : '<p class="hint">Nothing yet.</p>'}
         </div></div>
-        <p class="hint" style="padding:0 6px">Demo: sample records, no hosted video, no payment. Get spends mock tokens and records that you own the item. <b>Use in project</b> then adds it to My Clips from a file on this device; nothing uploads.</p>
+        <p class="hint" style="padding:0 6px">Demo: sample records and mock tokens, no payment. <b>Use in project</b> applies an effect pack to the marks on your own clips. Applying an owned pack is free; Undo puts the marks back.</p>
       </div>`;
     $('tmLibQ').oninput = e => { lib.q = e.target.value; clearTimeout(renderLibrary._t); renderLibrary._t = setTimeout(() => { renderLibrary(); const q = $('tmLibQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); };
-    root.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => { lib.eventId = b.dataset.ev; lib.gameId = null; lib.q = ''; renderLibrary(); });
-    root.querySelectorAll('[data-game]').forEach(b => b.onclick = () => { lib.gameId = b.dataset.game || null; renderLibrary(); });
+    root.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { lib.collectionId = b.dataset.col; lib.q = ''; renderLibrary(); });
     root.querySelectorAll('[data-buy]').forEach(b => b.onclick = async () => {
       const a = catalog.asset(b.dataset.buy);
       const ok = await confirmSpend({title: 'Get ' + a.title, cost: a.tokenPrice, confirmLabel: 'Get',
-        lines: [esc(catalog.TYPE_LABEL[a.type]) + ' · ' + esc(catalog.event(a.eventId).name), 'Sample content: no video is delivered yet.', 'No payment happens.']});
+        lines: [esc(catalog.TYPE_LABEL[a.type]) + ' · ' + esc(catalog.collection(a.collectionId).name), 'Sample content. Applying it to your own clips is free afterwards.', 'No payment happens.']});
       if(!ok) return;
       try{ catalog.purchase(a.id, wallet, ents); log('content_purchase', {asset: a.id}); RBS.toast('Added to Owned: ' + a.title, 'lime'); }
       catch(e){ RBS.toast(e.message, 'red'); }
@@ -443,25 +457,57 @@
     });
     root.querySelectorAll('[data-use]').forEach(b => b.onclick = () => useOwned(b.dataset.use));
   }
-  /** Owned item → My Clips. The demo stands in a file from this device for the hosted video. */
+
+  /** Owned effect pack → the marks on the open clip. Preview is free, applying is included, Undo restores. */
+  let lastPack = null;
+  function packTargets(){
+    const clip = RBS.marker.activeClip();
+    return clip ? (clip.marks || []).filter(m => m.end > m.start) : [];
+  }
+  function packFx(plan){ return plan.map(x => ({id: x.markId, fx: fx.normalize(x.presetId, x.params, x.timing)})); }
   function useOwned(assetId){
     const a = catalog.asset(assetId);
     if(!a || !ents.covers(assetId)){ RBS.toast('Get this item first', 'orange'); return; }
-    const inp = $('tmUseInput');
-    inp.multiple = a.type !== 'clip';
-    inp.onchange = () => {
-      const files = Array.from(inp.files || []).filter(f => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name));
-      inp.value = '';
-      if(!files.length) return;
-      linkFiles(a.id, files);
-      RBS.go('marker');
-      RBS.marker.addFiles(files);
-      RBS.marker.refreshClips();
-      log('content_used', {asset: a.id, files: files.length});
-      RBS.toast(files.length + ' file' + (files.length === 1 ? '' : 's') + ' from “' + a.title + '” added to My Clips', 'lime');
+    if(a.type !== 'fx_pack'){ RBS.toast('Templates are coming soon', 'orange'); return; }
+    const marks = packTargets(), clip = RBS.marker.activeClip();
+    if(!marks.length){
+      openModal('pack', a.title, `<p>${clip ? 'The open clip has no marks yet.' : 'No clip is open.'} Mark a few plays in Reel Marker, then come back and use this pack.</p>
+        <div class="tm-actions"><button class="btn tm-primary" data-x="go" data-autofocus>Open Reel Marker</button></div>`)
+        .querySelector('[data-x="go"]').onclick = () => { closeModal(); RBS.go('marker'); };
+      return;
+    }
+    const plan = catalog.packPlan(a, marks);
+    const body = openModal('pack', 'Use ' + a.title, `
+      <p>${plan.length} mark${plan.length === 1 ? '' : 's'} in “${esc(clip.name)}” get this pack's effects, in play order. Any FX already on them is replaced.</p>
+      <ol class="tm-packlist">${plan.map((x, i) => `<li><b>Play ${i + 1}</b> ${esc(fx.preset(x.presetId).name)}</li>`).join('')}</ol>
+      <div class="tm-actions"><button class="btn ghost" data-x="preview">Preview · free</button><button class="btn tm-primary" data-x="apply" data-autofocus>Apply · included</button></div>
+      <p class="hint">Nothing changes until you apply. Undo is available right after.</p>`);
+    body.querySelector('[data-x="preview"]').onclick = () => {
+      $('tmModal').hidden = true; document.body.classList.remove('tm-modal-open');
+      $('stage').scrollIntoView({behavior: 'smooth', block: 'center'});
+      showPreviewBar(plan.length);
+      previewMarks(packFx(plan), i => setPreviewBar(i, plan.length)).then(() => { hidePreviewBar(); useOwned(assetId); });
     };
-    RBS.toast('Pick the file on this device that stands in for “' + a.title + '” (demo: no hosted video)', 'orange');
-    inp.click();
+    body.querySelector('[data-x="apply"]').onclick = () => applyPack(a, plan);
+  }
+  function applyPack(a, plan){
+    const before = plan.map(x => { const h = RBS.marker.findMark(x.markId); return {markId: x.markId, fields: domain.fxFieldsOf(h.mark)}; });
+    packFx(plan).forEach(x => { const h = RBS.marker.findMark(x.id); if(h) domain.setFx(h.mark, x.fx); });
+    RBS.marker.commit();
+    lastPack = {before, title: a.title};
+    log('content_used', {asset: a.id, marks: plan.length});
+    const body = openModal('pack', 'Applied', `<p>${esc(a.title)} is on ${plan.length} mark${plan.length === 1 ? '' : 's'}. No tokens spent.</p>
+      <div class="tm-actions"><button class="btn ghost" data-x="undo">Undo</button><button class="btn tm-primary" data-x="marker" data-autofocus>See them in Reel Marker ›</button></div>`);
+    body.querySelector('[data-x="undo"]').onclick = () => { undoPack(); closeModal(); };
+    body.querySelector('[data-x="marker"]').onclick = () => { closeModal(); RBS.go('marker'); };
+  }
+  function undoPack(){
+    if(!lastPack) return;
+    lastPack.before.forEach(b => { const h = RBS.marker.findMark(b.markId); if(!h) return; domain.clearFx(h.mark); Object.assign(h.mark, b.fields); });
+    RBS.marker.commit();
+    log('content_undone', {});
+    RBS.toast('Undone. Marks are back the way they were.', 'lime');
+    lastPack = null;
   }
   RBS.on('view', id => { if(id === 'content') renderLibrary(); setSourceSwitch(id === 'content' ? 'content' : 'mine'); });
   function setSourceSwitch(v){ document.querySelectorAll('[data-source]').forEach(b => b.classList.toggle('on', b.dataset.source === v)); }
@@ -503,7 +549,6 @@
       <section class="view" id="view-content" aria-label="Tape Man Content">
         <div class="tm-src-top"><div class="tm-seg tm-source"><button data-source="mine">My Clips</button><button class="on" data-source="content">Tape Man Content</button></div></div>
         <div class="tm-lib" id="tmLibrary"></div>
-        <input type="file" id="tmUseInput" accept="video/*" hidden>
       </section>`);
     document.querySelectorAll('#view-content [data-source="mine"]').forEach(b => b.onclick = () => RBS.go('marker'));
 

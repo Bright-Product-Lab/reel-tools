@@ -206,29 +206,88 @@ test('Make it Better gives a different order but still validates', () => {
 });
 
 /* ---------------- catalog ---------------- */
-test('event-first browsing and player-first search', () => {
-  const evs = catalog.events();
-  assert.ok(evs.length >= 2);
-  const games = catalog.gamesFor('ev_sample_fall');
-  assert.equal(games.length, 2);
-  const inGame = catalog.assetsFor('ev_sample_fall', 'gm_fall_1');
-  assert.ok(inGame.some(a => a.type === 'event_pass'), 'event pass shows in each game');
-  const r = catalog.searchPlayer('#12');
-  assert.ok(r.length >= 3 && r.every(a => a.players.some(p => p.number === '12')));
-  assert.ok(catalog.searchPlayer('red 12').every(a => a.players.some(p => /red/i.test(p.team))));
+test('library sells templates and effect packs, never footage (UIL)', () => {
+  assert.ok(catalog.collections().length >= 2);
   const types = new Set(catalog.ASSETS.map(a => a.type));
-  ['clip', 'sequence', 'game', 'event_pass'].forEach(t => assert.ok(types.has(t)));
-  assert.ok(catalog.ASSETS.every(a => /sample/i.test(a.rightsStatus) && a.sourceRef === null));
+  assert.deepEqual([...types].sort(), ['fx_pack', 'template']);
+  assert.ok(catalog.ASSETS.every(a => /sample/i.test(a.rightsStatus) && a.sourceRef === null && a.previewRef === null));
+  assert.ok(!catalog.ASSETS.some(a => ['clip', 'sequence', 'game', 'event_pass'].includes(a.type)), 'no footage types');
+  assert.ok(catalog.ASSETS.filter(a => a.type === 'fx_pack').every(a => a.slots.every(s => fx.preset(s.presetId))), 'pack slots use real presets');
+  assert.ok(catalog.search('slow motion').some(a => a.id === 'pk_clutch'));
+  assert.equal(catalog.search('').length, 0);
 });
-test('mock purchase spends tokens and grants an entitlement; no balance, no grant', () => {
+test('mock purchase spends tokens and grants an entitlement; no balance, no grant; coming-soon is not for sale', () => {
   const w = wallet(); w.grant(50, 'start');
   const ents = catalog.createEntitlements(tokens.memoryAdapter());
-  const r = catalog.purchase('as_fall_pass', w, ents);
-  assert.equal(w.balance(), 5);
-  assert.equal(r.entitlement.contentAssetId, 'as_fall_pass');
-  assert.ok(ents.covers('as_fall1_c12'), 'event pass covers clips in the event');
-  assert.equal(catalog.purchase('as_fall1_c12', w, ents).already, true);
-  assert.throws(() => catalog.purchase('as_hol1_g', w, ents), tokens.InsufficientTokens);
-  assert.equal(ents.has('as_hol1_g'), false);
-  assert.equal(w.balance(), 5);
+  const r = catalog.purchase('pk_gameday', w, ents);
+  assert.equal(w.balance(), 42);
+  assert.equal(r.entitlement.contentAssetId, 'pk_gameday');
+  assert.ok(ents.covers('pk_gameday') && !ents.covers('pk_clutch'));
+  assert.equal(catalog.purchase('pk_gameday', w, ents).already, true);
+  assert.throws(() => catalog.purchase('tp_intro', w, ents), /Coming soon/);
+  assert.equal(w.balance(), 42);
+  const poor = wallet(); poor.grant(3, 'start');
+  assert.throws(() => catalog.purchase('pk_clutch', poor, catalog.createEntitlements(tokens.memoryAdapter())), tokens.InsufficientTokens);
+  assert.equal(poor.balance(), 3);
+});
+test('packPlan: hero slot first, others cycle, play order, only valid FX', () => {
+  const pack = catalog.asset('pk_gameday');
+  const plan = catalog.packPlan(pack, [{id: 'c', start: 30}, {id: 'a', start: 2}, {id: 'b', start: 10}, {id: 'd', start: 40}, {id: 'e', start: 50}, {id: 'f', start: 60}]);
+  assert.deepEqual(plan.map(x => x.markId), ['a', 'b', 'c', 'd', 'e', 'f']);
+  assert.equal(plan[0].presetId, 'impact_zoom');
+  assert.deepEqual(plan.slice(1, 5).map(x => x.presetId), ['beat_flash', 'camera_shake', 'speed_ramp', 'beat_flash']);
+  plan.forEach(x => { const n = fx.normalize(x.presetId, x.params, x.timing); assert.ok(n.params.intensity >= 0 && n.params.intensity <= 100); });
+  assert.deepEqual(catalog.packPlan(pack, []), []);
+  assert.throws(() => catalog.packPlan(catalog.asset('tp_intro'), [{id: 'a', start: 1}]), /Not an effect pack/);
+});
+
+/* ---------------- Make it Hype via Claude (api/hype.js + fromRemote) ---------------- */
+const hypeApi = require('../api/hype.js');
+const cands = [
+  {id: 'm1', playType: 'Dunk', start: 0, end: 5, category: 'Team', label: '#12 Name', playerIds: ['p'], clipOrder: 0},
+  {id: 'm2', playType: 'Steal', start: 10, end: 14, category: 'Team', label: '#12 Name', playerIds: ['p'], clipOrder: 0},
+  {id: 'm3', playType: 'Layup', start: 20, end: 25, category: 'Team', label: '', playerIds: ['p'], clipOrder: 0}];
+const rin = {style: 'hype', playerId: 'p', targetDuration: 30, candidates: cands};
+const vctx = {markIds: ['m1', 'm2', 'm3'], playerIds: ['p'], marksById: {m1: {start: 0, end: 5}, m2: {start: 10, end: 14}, m3: {start: 20, end: 25}}, maxSeconds: 300};
+test('fromRemote keeps only real marks and real fx, and validate() still gates', () => {
+  const good = se.fromRemote({style: 'hype', marks: ['m2', 'ghost', 'm1', 'm2'], sequenceReason: 'Opens on the steal.',
+    fx: [{markId: 'm2', preset: 'speed_ramp', intensity: 0.6, duration: 'medium', timing: 'before', motion: 'smooth', focus: 'play'}, {markId: 'ghost', preset: 'impact_zoom'}]}, rin, 'test-model');
+  assert.deepEqual(good.marks, ['m2', 'm1']);
+  assert.equal(good.fx.length, 1);
+  assert.equal(good.requiresApproval, true);
+  assert.equal(good.source, 'claude:test-model');
+  assert.ok(good.estimatedSeconds > 0);
+  assert.ok(se.validate(good, vctx).ok);
+  const bad = se.fromRemote({marks: ['m1'], fx: [{markId: 'm1', preset: 'explode', intensity: 9}]}, rin);
+  assert.equal(se.validate(bad, vctx).ok, false, 'unknown preset and out-of-range intensity are rejected');
+  assert.equal(se.fromRemote({marks: ['ghost']}, rin), null);
+  assert.equal(se.fromRemote(null, rin), null);
+  assert.equal(se.fromRemote({marks: 'm1'}, rin), null);
+});
+function fakeRes(){ const r = {code: 0, body: null, status(c){ r.code = c; return r; }, json(b){ r.body = b; return r; }}; return r; }
+const goodBody = {style: 'hype', targetDuration: 30, variation: 0, candidates: cands.map(c => ({id: c.id, playType: c.playType, start: c.start, end: c.end, category: c.category, hasLabel: !!c.label, label: 'SECRET NAME', playerIds: ['p']}))};
+test('api/hype: no key -> 503, bad input -> 400, GET -> 405', async () => {
+  let r = fakeRes(); await hypeApi.handler({method: 'POST', body: goodBody}, r, {env: {}, fetch: () => { throw new Error('should not call'); }});
+  assert.equal(r.code, 503);
+  r = fakeRes(); await hypeApi.handler({method: 'POST', body: {...goodBody, style: 'nope'}}, r, {env: {ANTHROPIC_API_KEY: 'k'}});
+  assert.equal(r.code, 400);
+  r = fakeRes(); await hypeApi.handler({method: 'POST', body: {...goodBody, candidates: []}}, r, {env: {ANTHROPIC_API_KEY: 'k'}});
+  assert.equal(r.code, 400);
+  r = fakeRes(); await hypeApi.handler({method: 'GET'}, r, {env: {ANTHROPIC_API_KEY: 'k'}});
+  assert.equal(r.code, 405);
+});
+test('api/hype: sends only play metadata to Claude, returns parsed JSON, survives upstream failure', async () => {
+  let sent = null;
+  const ok = async (url, init) => { sent = {url, init}; return {ok: true, json: async () => ({content: [{type: 'text', text: 'Here you go: {"marks":["m1","m2"],"fx":[],"sequenceReason":"x"} done'}]})}; };
+  let r = fakeRes(); await hypeApi.handler({method: 'POST', body: goodBody}, r, {env: {ANTHROPIC_API_KEY: 'k'}, fetch: ok});
+  assert.equal(r.code, 200); assert.deepEqual(r.body.proposal.marks, ['m1', 'm2']);
+  assert.equal(sent.url, 'https://api.anthropic.com/v1/messages');
+  assert.equal(sent.init.headers['x-api-key'], 'k');
+  assert.ok(!/SECRET NAME|playerIds|label/.test(sent.init.body), 'no names or player ids leave the app: ' + sent.init.body);
+  r = fakeRes(); await hypeApi.handler({method: 'POST', body: goodBody}, r, {env: {ANTHROPIC_API_KEY: 'k'}, fetch: async () => ({ok: false, status: 429})});
+  assert.equal(r.code, 502);
+  r = fakeRes(); await hypeApi.handler({method: 'POST', body: goodBody}, r, {env: {ANTHROPIC_API_KEY: 'k'}, fetch: async () => ({ok: true, json: async () => ({content: [{type: 'text', text: 'no json here'}]})})});
+  assert.equal(r.code, 502);
+  r = fakeRes(); await hypeApi.handler({method: 'POST', body: goodBody}, r, {env: {ANTHROPIC_API_KEY: 'k'}, fetch: async () => { throw new Error('net'); }});
+  assert.equal(r.code, 502);
 });

@@ -152,6 +152,32 @@
     return {ok: !errors.length, errors, value: errors.length ? null : p};
   }
 
+  /**
+   * Turn Claude's raw JSON (from /api/hype) into a proposal for validate().
+   * Keeps only candidate marks (in Claude's order, once each) and fx that point at them; fills in
+   * everything the server never decides (approval flag, estimate, source). validate() is still the gate.
+   * Returns null when there is nothing usable, so the caller falls back to the local rules.
+   */
+  function fromRemote(raw, input, model){
+    if(!raw || typeof raw !== 'object' || !Array.isArray(raw.marks)) return null;
+    const byId = Object.fromEntries(input.candidates.map(c => [c.id, c]));
+    const seen = new Set(), marks = [];
+    raw.marks.forEach(id => { if(typeof id === 'string' && byId[id] && !seen.has(id)){ seen.add(id); marks.push(id); } });
+    if(!marks.length) return null;
+    const used = new Set();
+    const fxList = (Array.isArray(raw.fx) ? raw.fx : []).filter(f => f && seen.has(f.markId) && !used.has(f.markId) && used.add(f.markId)).map(f => ({
+      markId: f.markId, preset: f.preset, intensity: f.intensity, duration: f.duration, timing: f.timing, motion: f.motion, focus: f.focus}));
+    const p = {
+      style: STYLES[raw.style] ? raw.style : input.style, marks, fx: fxList,
+      sequenceReason: String(raw.sequenceReason || '').slice(0, 280) || `${marks.length} plays in the order Claude suggested.`,
+      requiresApproval: true, estimatedSeconds: 0, source: 'claude:' + (model || 'unknown')
+    };
+    // Estimate only from fx that validate; a bad entry makes validate() fail later and triggers the fallback.
+    p.estimatedSeconds = Math.round(marks.reduce((a, id) => { const c = byId[id], f = fxList.find(x => x.markId === id), len = c.end - c.start;
+      try{ return a + (f ? fx.outputDuration(toFx(f), len, 1) : len); }catch(e){ return a + len; } }, 0) * 10) / 10;
+    return p;
+  }
+
   /** Cost to approve: Smart Edit, plus AI help for each "Make it Better" revision. */
   function approvalCost(revisions){ return pricing.COSTS.SMART_EDIT + (revisions || 0) * pricing.COSTS.AI_HELP; }
 
@@ -160,5 +186,5 @@
     return p.marks.map((id, i) => { const f = (p.fx || []).find(x => x.markId === id); return {markId: id, rank: i + 1, fx: f ? toFx(f) : null}; });
   }
 
-  return {STYLES, DURATIONS, propose, validate, plan, toFx, approvalCost, score, weight};
+  return {STYLES, DURATIONS, propose, fromRemote, validate, plan, toFx, approvalCost, score, weight};
 });

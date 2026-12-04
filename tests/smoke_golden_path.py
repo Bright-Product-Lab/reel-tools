@@ -109,6 +109,7 @@ with sync_playwright() as p:
     nrows = page.locator('#tmModal .tm-seqrow').count()
     check('structured proposal shown and reviewable', nrows >= 3, nrows)
     check('proposal costs nothing until accepted', page.evaluate('TM.app.wallet.balance()') == bal1)
+    check('without a server key the rules plan it (offline-safe)', 'built-in rules' in page.inner_text('#tmModal'))
     page.screenshot(path=f'{OUT}/hype_proposal.png')
     # adjust: move row 2 up, change an FX
     first_before = page.locator('#tmModal .tm-seqrow >> nth=0').get_attribute('data-id')
@@ -120,6 +121,27 @@ with sync_playwright() as p:
     # reject path
     page.click('#tmModal [data-x="reject"]'); page.wait_for_timeout(200)
     check('reject changes nothing', page.evaluate('TM.app.wallet.balance()') == bal1 and page.evaluate('RBS.marker.clips().every(c=>c.marks.every(m=>m.rank==null))'))
+    # Claude path (mocked /api/hype): valid plan is used, bad plan falls back, and no names are sent.
+    sent = []
+    def claude_ok(route):
+        body = route.request.post_data_json; sent.append(route.request.post_data)
+        ids = [c['id'] for c in body['candidates']][:3]
+        route.fulfill(status=200, content_type='application/json', body=json.dumps({'model': 'test-model', 'proposal': {
+            'style': body['style'], 'marks': ids, 'sequenceReason': 'Test plan from the mock.',
+            'fx': [{'markId': ids[0], 'preset': 'impact_zoom', 'intensity': 0.7, 'duration': 'short', 'timing': 'centered', 'motion': 'smooth', 'focus': 'player'}]}}))
+    page.route('**/api/hype', claude_ok)
+    page.click('#tmHypeTop'); page.click('#tmModal .tm-player:has-text("#12")'); page.click('#tmHGo'); page.wait_for_selector('#tmModal .tm-seq')
+    check('a valid Claude plan is shown and labelled', 'planned by Claude' in page.inner_text('#tmModal') and page.locator('#tmModal .tm-seqrow').count() == 3)
+    check('request to Claude carries no names or jersey numbers', sent and 'Player Twelve' not in sent[0] and 'Player Three' not in sent[0] and 'jersey' not in sent[0].lower(), sent[:1])
+    page.click('#tmModal [data-x="reject"]'); page.wait_for_timeout(200)
+    page.unroute('**/api/hype')
+    page.route('**/api/hype', lambda route: route.fulfill(status=200, content_type='application/json', body=json.dumps({'model': 'm', 'proposal': {
+        'style': 'hype', 'marks': ['no-such-mark'], 'fx': []}})))
+    page.click('#tmHypeTop'); page.click('#tmModal .tm-player:has-text("#12")'); page.click('#tmHGo'); page.wait_for_selector('#tmModal .tm-seq')
+    check('an unusable Claude plan falls back to the rules', 'built-in rules' in page.inner_text('#tmModal'))
+    page.click('#tmModal [data-x="reject"]'); page.wait_for_timeout(200)
+    page.unroute('**/api/hype')
+    check('Claude path never changed state or tokens', page.evaluate('TM.app.wallet.balance()') == bal1 and page.evaluate('RBS.marker.clips().every(c=>c.marks.every(m=>m.rank==null))'))
     # again, preview, approve
     page.click('#tmHypeTop'); page.click('#tmModal .tm-player:has-text("#12")'); page.click('#tmHGo'); page.wait_for_selector('#tmModal .tm-seq')
     page.click('#tmModal [data-x="preview"]'); page.wait_for_timeout(1500)
@@ -127,7 +149,7 @@ with sync_playwright() as p:
     page.locator('#stage').screenshot(path=f'{OUT}/hype_preview_stage.png')
     page.click('#tmPreviewStop'); page.wait_for_selector('#tmModal:not([hidden]) .tm-seq', timeout=20000)
     check('sequence preview spent nothing', page.evaluate('TM.app.wallet.balance()') == bal1)
-    page.click('#tmModal [data-x="better"]'); page.wait_for_selector('#tmModal .tm-seq')
+    page.click('#tmModal [data-x="better"]'); page.wait_for_function("document.querySelector('#tmModal [data-x=approve]') && /· 8/.test(document.querySelector('#tmModal [data-x=approve]').innerText)", timeout=10000)
     check('Make it Better shows +3 in the approve price', 'Approve & apply · 8' in page.inner_text('#tmModal [data-x="approve"]'))
     page.click('#tmModal [data-x="approve"]'); page.wait_for_selector('#tmModal .tm-cost')
     page.click('#tmModal [data-x="yes"]'); page.wait_for_selector('#tmModal [data-x="vertical"]')
@@ -204,26 +226,33 @@ with sync_playwright() as p:
     # --- Tape Man Content ---
     page.click('.tm-source [data-source="content"]'); page.wait_for_timeout(400)
     check('source selector opens Tape Man Content', page.locator('#view-content.on').count() == 1)
-    page.fill('#tmLibQ', '#12'); page.wait_for_timeout(600)
-    hits = page.locator('.tm-asset').count()
-    check('player-first search #12', hits >= 3, hits)
+    page.fill('#tmLibQ', 'slow motion'); page.wait_for_timeout(600)
+    check('library search finds an effect pack', page.locator('.tm-asset:has-text("Clutch Moments")').count() == 1)
     page.fill('#tmLibQ', ''); page.wait_for_timeout(600)
-    page.click('[data-ev="ev_sample_fall"]'); page.wait_for_timeout(200)
+    check('no footage for sale: no game, event pass or clip items', page.locator('.tm-type:text-matches("Game|Event pass|Clip|Sequence")').count() == 0)
+    page.click('[data-col="col_templates"]'); page.wait_for_timeout(200)
+    check('templates are coming soon, not buyable', page.locator('[data-buy^="tp_"]').count() == 0 and page.locator('.tm-asset.soon').count() == 3)
+    page.click('[data-col="col_hype"]'); page.wait_for_timeout(200)
     bal3 = page.evaluate('TM.app.wallet.balance()')
-    page.click('[data-buy="as_fall1_c12"]'); page.wait_for_selector('#tmModal .tm-cost'); page.click('#tmModal [data-x="yes"]'); page.wait_for_timeout(300)
-    check('mock purchase spent tokens + entitlement', page.evaluate('TM.app.wallet.balance()') == bal3 - 4 and page.evaluate('TM.app.entitlements.has("as_fall1_c12")'))
-    check('unowned items offer Get, not Use', page.locator('[data-use="as_fall1_g"]').count() == 0 and page.locator('[data-buy="as_fall1_g"]').count() == 1)
-    q0 = page.evaluate('RBS.marker.clips().length')
-    with page.expect_file_chooser() as fc:
-        page.click('[data-use="as_fall1_c12"]')
-    extra = '/tmp/tapeman_sample_fall1_c12.mp4'
-    import shutil; shutil.copy(CLIPS[0], extra)
-    fc.value.set_files(extra); page.wait_for_timeout(800)
-    check('Use in project adds the owned item to My Clips', page.evaluate('RBS.marker.clips().length') == q0 + 1 and page.locator('#view-marker.on').count() == 1)
-    check('clip shows the Tape Man source badge', page.locator('#clipList .cr:has-text("tapeman_sample_fall1_c12") .badge.tm').count() == 1)
-    check('Use spent no extra tokens', page.evaluate('TM.app.wallet.balance()') == bal3 - 4)
+    page.click('[data-buy="pk_gameday"]'); page.wait_for_selector('#tmModal .tm-cost'); page.click('#tmModal [data-x="yes"]'); page.wait_for_timeout(300)
+    check('mock purchase spent tokens + entitlement', page.evaluate('TM.app.wallet.balance()') == bal3 - 8 and page.evaluate('TM.app.entitlements.has("pk_gameday")'))
+    check('unowned packs offer Get, not Use', page.locator('[data-use="pk_clutch"]').count() == 0 and page.locator('[data-buy="pk_clutch"]').count() == 1)
+    # Use in project: apply the owned pack to the marks on the open clip, with undo.
+    page.evaluate('RBS.go("marker")'); page.wait_for_timeout(200)
+    page.evaluate('RBS.marker.selectClip(RBS.marker.clips().find(c => c.marks.length).id)'); page.wait_for_timeout(300)
+    nmarks = page.evaluate('RBS.marker.activeClip().marks.length')
+    before = page.evaluate('JSON.stringify(RBS.marker.activeClip().marks.map(m => [m.fxPresetId||null, m.rank||null]))')
     page.evaluate('RBS.go("content")'); page.wait_for_timeout(300)
-    check('Owned list shows the file in My Clips', 'in My Clips: tapeman_sample_fall1_c12' in page.inner_text('#tmLibrary'))
+    page.click('[data-use="pk_gameday"]'); page.wait_for_selector('#tmModal [data-x="apply"]')
+    check('pack modal lists a play per mark', page.locator('#tmModal .tm-packlist li').count() == nmarks, nmarks)
+    check('previewing changed nothing', page.evaluate('JSON.stringify(RBS.marker.activeClip().marks.map(m => [m.fxPresetId||null, m.rank||null]))') == before)
+    page.click('#tmModal [data-x="apply"]'); page.wait_for_timeout(300)
+    applied = page.evaluate('RBS.marker.activeClip().marks.filter(m => m.fxPresetId).length')
+    check('Use in project applied the pack FX to every mark', applied == nmarks, applied)
+    check('applying an owned pack spent no tokens', page.evaluate('TM.app.wallet.balance()') == bal3 - 8)
+    page.click('#tmModal [data-x="undo"]'); page.wait_for_timeout(300)
+    check('Undo restored the marks exactly', page.evaluate('JSON.stringify(RBS.marker.activeClip().marks.map(m => [m.fxPresetId||null, m.rank||null]))') == before)
+    page.evaluate('RBS.go("content")'); page.wait_for_timeout(300)
     page.screenshot(path=f'{OUT}/content.png')
     page.click('#tmWalletBtn'); page.wait_for_timeout(300)
     check('wallet shows bundle with 10 bonus', '+10 bonus tokens' in page.inner_text('#tmModal'))
@@ -248,7 +277,8 @@ with sync_playwright() as p:
         page.screenshot(path=f'{OUT}/{name}_content.png', full_page=True)
 
     # This sandbox's network blocks Google Fonts (403); the font link is unchanged from the live app.
-    real_errors = [e for e in errors if 'fonts.googleapis.com' not in e and 'status of 403' not in e]
+    # The sandbox's static server has no /api/hype (501); on Vercel without a key it is 503. Both mean 'use the rules'.
+    real_errors = [e for e in errors if 'fonts.googleapis.com' not in e and 'status of 403' not in e and 'api/hype' not in e and 'status of 501' not in e]
     check('no page errors', not real_errors, real_errors[:5])
     b.close()
 
