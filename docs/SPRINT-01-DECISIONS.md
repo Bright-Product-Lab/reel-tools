@@ -110,6 +110,10 @@ Decision (phone IA, direction: model the Netflix mobile experience): browse firs
 Implementation: `js/tm/mobile.js` moves the secondary rows and controls into the Tags sheet on phones only and puts them back when the screen widens; a browser test checks that. Desktop is unchanged.
 Not done: Export (Vertical Maker), Hand-off and Tape Man Content still use desktop density. Thumbnails need a browser that can decode the clip; if not, the card shows a film icon.
 
+### 2026-12-05 (later still): Dock auto-hide and hub overlay, phone only
+Decision: the bottom tab dock exists at 700 px and under only. Tablet and desktop keep the vertical icon rail and its hub overlay (checked at 701, 820, 1024, 1440). On phones the dock hides after 10 seconds without a touch, scroll, key or input, leaving a thin reveal handle. Tap or drag the handle up: the five steps open as large tiles in a hub card, and the screen behind it blurs progressively (0 to 18 px, following the finger while dragging). Pick a tile, tap the blur, press Esc or drag the card down to close. The hub never auto-hides while open, and the dock stays hidden after a pick until the handle is used again. The sticky Add mark bar drops down to the handle when the dock is hidden. `prefers-reduced-motion` skips the animation.
+Fix in the same change: Style and Team sheets did not open from the Clips home (their panels sit in the hidden player column). They do now, with a browser test.
+
 ## Open questions for Rodney
 1. Add `ANTHROPIC_API_KEY` in Vercel to turn Claude on for Make it Hype? (Answered: build it. The key is the only step left, and it is yours to add.)
 2. Logo: nameplate is in the header. For app icons (home-screen icon) a square version of the mark is still needed.

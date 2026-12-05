@@ -147,7 +147,15 @@
     document.body.insertAdjacentHTML('beforeend', `<div class="m-scrim" id="mScrim"></div>
       <nav class="m-tabs" id="mTabs" aria-label="Steps">${TABS.map(t => `<button type="button" class="m-tab" data-tab="${t.id}" aria-label="${t.label}"><span class="m-ic">${svg(t.id)}<b class="m-badge" hidden></b></span><span class="m-lb">${t.label}</span></button>`).join('')}</nav>`);
 
+    document.body.insertAdjacentHTML('beforeend', `<div class="m-hubscrim" id="mHubScrim"></div>
+      <div class="m-hub" id="mHub" role="dialog" aria-label="Steps" aria-hidden="true"><div class="m-hub-grab" id="mHubGrab"></div>
+        <div class="m-hub-grid">${TABS.map(t => `<button type="button" class="m-tile" data-tab="${t.id}">${svg(t.id)}<b class="m-badge" hidden></b><span>${t.label}</span></button>`).join('')}</div></div>
+      <button type="button" class="m-handle" id="mHandle" aria-label="Show steps" aria-expanded="false"><span class="m-hbar"></span></button>`);
     $('mScrim').onclick = closeSheet;
+    $('mHubScrim').onclick = () => hub(false);
+    $('mHub').querySelectorAll('.m-tile').forEach(b => b.onclick = () => { const id = b.dataset.tab; hub(false); tab(id); });
+    drag($('mHandle'), false); drag($('mHubGrab'), true);
+    ['pointerdown', 'touchstart', 'keydown', 'scroll', 'input'].forEach(ev => addEventListener(ev, () => { if(!document.body.classList.contains('m-dock-off')) poke(); }, {passive: true, capture: true}));
     document.querySelectorAll('[data-m-close]').forEach(b => b.onclick = closeSheet);
     document.querySelectorAll('.m-tab').forEach(b => b.onclick = () => tab(b.dataset.tab));
     $('mMore').querySelectorAll('[data-m]').forEach(b => b.onclick = () => more(b.dataset.m));
@@ -161,7 +169,7 @@
       const f = e.target.closest('.m-chip'); if(f){ homeFilter = f.dataset.f; renderHome(); return; }
       const c = e.target.closest('[data-id]'); if(c) openClip(c.dataset.id);
     });
-    document.addEventListener('keydown', e => { if(e.key === 'Escape' && document.body.dataset.sheet){ closeSheet(); } });
+    document.addEventListener('keydown', e => { if(e.key !== 'Escape') return; if(hubP > 0){ hub(false); } else if(document.body.dataset.sheet){ closeSheet(); } });
     RBS.on('view', () => { closeSheet(); sync(); });
     RBS.on('tm-fx-open', () => { if(mq.matches) openSheet('style'); });
     RBS.on('step-done', ({next}) => { nextTab = next === 'vertical' ? 'export' : next === 'marker' ? 'clips' : null; sync(); });
@@ -173,7 +181,53 @@
     built = true; document.body.dataset.mscreen = 'home';
     onMq(); renderHome();
   }
-  function onMq(){ closeSheet(); if(mq.matches) toPhone(); else toDesktop(); sync(); }
+  function onMq(){ closeSheet(); setP(0); document.body.classList.remove('m-dock-off'); if(mq.matches){ toPhone(); poke(); } else{ clearTimeout(idleT); toDesktop(); } sync(); }
+
+  /* ---------- dock: hides after 10 s idle, reveal handle brings up the hub overlay ---------- */
+  const IDLE_MS = () => window.TM_DOCK_IDLE_MS || 10000;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let idleT = 0, hubP = 0, raf = 0;
+  function poke(){ clearTimeout(idleT); if(mq.matches) idleT = setTimeout(hideDock, IDLE_MS()); }
+  function hideDock(){
+    if(!mq.matches) return;
+    if(document.body.dataset.sheet || hubP > 0){ poke(); return; }
+    document.body.classList.add('m-dock-off'); sync();
+  }
+  function showDock(){ document.body.classList.remove('m-dock-off'); poke(); sync(); }
+  function setP(v){
+    hubP = Math.max(0, Math.min(1, v));
+    document.body.style.setProperty('--p', hubP.toFixed(3));
+    document.body.classList.toggle('m-hub-on', hubP > 0);
+    $('mHub').setAttribute('aria-hidden', hubP > .5 ? 'false' : 'true');
+    $('mHandle').setAttribute('aria-expanded', hubP > .5 ? 'true' : 'false');
+  }
+  function tween(to){
+    cancelAnimationFrame(raf);
+    if(reduce.matches){ setP(to); return; }
+    const from = hubP, t0 = performance.now(), dur = 300 * Math.max(.3, Math.abs(to - from));
+    const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); setP(from + (to - from) * e); if(k < 1) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+  }
+  function hub(open){
+    if(!mq.matches) return;
+    if(open){ closeSheet(); clearTimeout(idleT); tween(1); const on = $('mHub').querySelector('.m-tile.on') || $('mHub').querySelector('.m-tile'); setTimeout(() => on && on.focus({preventScroll: true}), 320); }
+    else{ tween(0); poke(); if(document.activeElement && $('mHub').contains(document.activeElement)) document.activeElement.blur(); }
+  }
+  // Drag to reveal / dismiss: the blur and the tray follow the finger (progress 0..1), release snaps.
+  function drag(el, closing){
+    let y0 = 0, p0 = 0, moved = false, id = null;
+    el.addEventListener('pointerdown', e => { id = e.pointerId; y0 = e.clientY; p0 = hubP; moved = false; el.setPointerCapture(id); cancelAnimationFrame(raf); clearTimeout(idleT); });
+    el.addEventListener('pointermove', e => {
+      if(id !== e.pointerId) return;
+      const dy = y0 - e.clientY; if(Math.abs(dy) > 6) moved = true;
+      if(moved) setP(p0 + dy / 200);
+    });
+    const end = e => {
+      if(id !== e.pointerId) return; id = null;
+      if(!moved) hub(!closing); else if(hubP > .4) { clearTimeout(idleT); tween(1); } else hub(false);
+    };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
 
   /* ---------- navigation ---------- */
   function showHome(){ closeSheet(); document.body.dataset.mscreen = 'home'; if(RBS.currentView() !== 'marker') RBS.go('marker'); renderHome(); window.scrollTo(0, 0); sync(); }
@@ -218,8 +272,10 @@
       b.classList.toggle('nx', b.dataset.tab === nextTab && b.dataset.tab !== active);
       if(b.dataset.tab === active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
-    const clips = clipsNow(), n = clips.length, cb = document.querySelector('.m-tab[data-tab="clips"] .m-badge');
-    if(cb){ cb.textContent = n; cb.hidden = !(n > 0); }
+    document.querySelectorAll('.m-tile').forEach(b => b.classList.toggle('on', b.dataset.tab === active));
+    const clips = clipsNow(), n = clips.length;
+    document.querySelectorAll('.m-tab[data-tab="clips"] .m-badge, .m-tile[data-tab="clips"] .m-badge').forEach(cb => { cb.textContent = n; cb.hidden = !(n > 0); });
+    const hd = $('mHandle'); if(hd) hd.setAttribute('aria-label', 'Show steps, now on ' + active);
     const ac = RBS.marker.activeClip && RBS.marker.activeClip();
     const mt = $('mMeta'); if(mt) mt.textContent = ac ? meta(ac) : '';
     const mb = document.querySelector('.m-act[data-a="marks"] .m-badge'), tot = ($('markCount') || {}).textContent || '0';
