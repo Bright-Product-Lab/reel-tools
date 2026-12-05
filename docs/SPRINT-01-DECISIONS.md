@@ -100,8 +100,18 @@ Decision (phone, 700 px and under): `css/tm-mobile.css` + `js/tm/mobile.js`, pre
 Not done: Export (Vertical Maker), Hand-off and Tape Man Content screens still use the desktop density on phones. They sit behind the same tab bar but have not had the density pass.
 Resolve hand-off: stays free (Rodney, 2026-12-05). Token prices: fine for now.
 
+### 2026-12-05 (later): Netflix-style phone flow, white nameplate in the banner
+Decision (banner): Rodney's white filmstrip nameplate (`icons/tape-nameplate.png`) replaces the mark in the header, white on the dark header at 50% opacity. Desktop 40 px tall, phone 30 px (75%, not 40%): the TAPE letters stop reading below about 24 px. Revisit if he wants it smaller.
+Decision (phone IA, direction: model the Netflix mobile experience): browse first, open to act, everything else in a sheet.
+- **Clips = home.** Filter chips (All / To mark / Marked), a billboard for the next clip with one red "Mark this clip" button, and horizontal rows (To mark, Marked) of poster cards. Posters are one frame per clip, drawn on the phone from the local file and never uploaded. Empty state is one "Add clips" button.
+- **Tap a clip = detail screen.** Back to Clips, title and meta, video with a fullscreen corner button, scrubber, three transport buttons, then a row of five icon actions (Set in, Set out, Tags, Marks, Style), the In/Out readout, Who and Play rails. Add mark is a sticky bar above the tab bar, always one tap away.
+- **Sheets:** Tags (category, zoom, direction, note, plus frame-step, speed, 0:00 and end), Style, Team, More. "More tags" in-page toggle removed.
+- **Tab bar order is now Clips, Mark, Style, Export, More** (was Mark first), matching the work order: pick a clip, mark it, style it, export.
+Implementation: `js/tm/mobile.js` moves the secondary rows and controls into the Tags sheet on phones only and puts them back when the screen widens; a browser test checks that. Desktop is unchanged.
+Not done: Export (Vertical Maker), Hand-off and Tape Man Content still use desktop density. Thumbnails need a browser that can decode the clip; if not, the card shows a film icon.
+
 ## Open questions for Rodney
 1. Add `ANTHROPIC_API_KEY` in Vercel to turn Claude on for Make it Hype? (Answered: build it. The key is the only step left, and it is yours to add.)
-2. Logo: received and in the header. Send a larger or vector file for the app icons.
+2. Logo: nameplate is in the header. For app icons (home-screen icon) a square version of the mark is still needed.
 3. Answered: Resolve hand-off stays free.
 4. Answered: reframed as templates and effect packs (done).

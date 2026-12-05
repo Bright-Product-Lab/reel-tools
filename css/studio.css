@@ -531,9 +531,9 @@ body.tm-modal-open{overflow:hidden}
 
 /* Tape Man mark: black on transparent, so it sits on a light plate on the dark header */
 .wm.tm-wm{display:flex;align-items:center}
-.wm.tm-wm .tm-logo{display:inline-flex;background:#EFE6E1;border-radius:6px;padding:3px 6px;margin:0;opacity:.5}
-.wm.tm-wm .tm-logo img{display:block;height:34px;width:auto}
-@media (max-width:700px){.wm.tm-wm .tm-logo{padding:2px 3px;border-radius:4px}.wm.tm-wm .tm-logo img{height:13.6px}}
+.wm.tm-wm .tm-logo{display:inline-flex;margin:0;opacity:.5}
+.wm.tm-wm .tm-logo img{display:block;height:40px;width:auto}
+@media (max-width:700px){.wm.tm-wm .tm-logo img{height:30px}}
 .tm-asset.soon{opacity:.6}
 .tm-packlist{margin:10px 0;padding-left:18px;color:var(--tm-text)}
 .tm-packlist li{margin:3px 0}

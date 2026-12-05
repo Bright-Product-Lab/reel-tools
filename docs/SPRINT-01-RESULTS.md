@@ -1,6 +1,6 @@
 # Sprint 01 Results (2026-12-01)
 
-Branch `tapeman-sprint-01`, built on `V2-studio`. Checked with 28 unit tests and a 67-check browser run (Chrome, synthetic clips). The browser run covers the golden path plus desktop 1440, tablet 820 and phone 390 widths.
+Branch `tapeman-sprint-01`, built on `V2-studio`. Checked with 28 unit tests and a 73-check browser run (Chrome, synthetic clips). The browser run covers the golden path plus desktop 1440, tablet 820 and phone 390 widths.
 
 | Area | Status | Notes |
 |---|---|---|
