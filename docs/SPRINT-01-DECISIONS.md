@@ -93,8 +93,15 @@ Decision: new `api/hype.js` (Vercel function). The browser sends play metadata o
 Setup: add `ANTHROPIC_API_KEY` in Vercel project settings (optional `HYPE_MODEL`, default `claude-sonnet-5-5`). Without it nothing changes for users.
 Risk: a paid dependency. Each proposal and each Make it Better is one API call, so token prices should be checked against real API cost before launch.
 
+### 2026-12-05: Two-hue palette, banner logo, phone layer
+Decision (palette): the RDX teal/lime/orange/fuchsia are replaced by two hues only: Tape Man red (`#E3170A` family, tints to `#FDE1DE`) and charcoal mocha (`#120E0D` to `#EFE6E1`). Layers and hierarchy come from lightness steps, not extra colors. The old green "success" and gold "warning" tokens are now pale red and light mocha, so success/warning are told apart by wording and position, not color. This differs from the green-means-good rule in the style notes, on Rodney's instruction.
+Decision (banner): `icons/tape-mark.png` in the header at 50% opacity on a light plate; on phones it is 40% of the desktop size (34 px to 13.6 px).
+Decision (phone, 700 px and under): `css/tm-mobile.css` + `js/tm/mobile.js`, presentation only, desktop unchanged. Step order: **Mark → Clips → Style → Export**, with **More** for team, all marks, Tape Man Content, Hand-off (free), tokens, back up and restore. A bottom tab bar replaces the rail. Clips, Style, Team and More open as bottom sheets. The Mark screen shows only video, transport, who, play type and one big Add mark; Category, Zoom, Direction, Note and the frame/speed controls sit behind "More tags". Small captions and hints are hidden on phones. Controls are raised, pressable buttons (bevel, edge, pressed-in state). The Mark screen went from about 4,000 px of scroll to about 930 px.
+Not done: Export (Vertical Maker), Hand-off and Tape Man Content screens still use the desktop density on phones. They sit behind the same tab bar but have not had the density pass.
+Resolve hand-off: stays free (Rodney, 2026-12-05). Token prices: fine for now.
+
 ## Open questions for Rodney
 1. Add `ANTHROPIC_API_KEY` in Vercel to turn Claude on for Make it Hype? (Answered: build it. The key is the only step left, and it is yours to add.)
 2. Logo: received and in the header. Send a larger or vector file for the app icons.
-3. Should Resolve hand-off cost tokens later, or stay free as the operator path?
+3. Answered: Resolve hand-off stays free.
 4. Answered: reframed as templates and effect packs (done).

@@ -1,6 +1,6 @@
 # Sprint 01 Results (2026-12-01)
 
-Branch `tapeman-sprint-01`, built on `V2-studio`. Checked with 28 unit tests and a 63-check browser run (Chrome, synthetic clips). The browser run covers the golden path plus desktop 1440, tablet 820 and phone 390 widths.
+Branch `tapeman-sprint-01`, built on `V2-studio`. Checked with 28 unit tests and a 67-check browser run (Chrome, synthetic clips). The browser run covers the golden path plus desktop 1440, tablet 820 and phone 390 widths.
 
 | Area | Status | Notes |
 |---|---|---|
@@ -19,3 +19,5 @@ Branch `tapeman-sprint-01`, built on `V2-studio`. Checked with 28 unit tests and
 - Templates (intro, title card, outro) are listed as Coming soon: they need a renderer in Vertical Maker.
 - The logo is 148×98 px, so it is used in the header only. The app icons (192/512) are unchanged until a larger file exists.
 - No real-footage check yet: FX strength needs a check on XA20 gym footage.
+- Phone: only the Mark flow has had the progressive-disclosure redesign. Export, Hand-off and Content screens keep desktop density on phones.
+- Palette and phone layout checked on a 390 px emulated screen, not on a real phone.
