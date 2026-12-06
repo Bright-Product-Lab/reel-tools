@@ -72,7 +72,7 @@
     $('tbTitle').textContent = cfg.t; $('tbStatus').textContent = cfg.s;
     const go = $('tbGo'); go.hidden = !cfg.go; go.textContent = cfg.go; go.onclick = cfg.act;
     $('tbHelp').onclick = () => openHelp(v);
-    $('stepper').innerHTML = STEPS.map((s, i) => `<button type="button" class="st ${i < idx ? 'done' : i === idx ? 'now' : ''}" data-v="${s[0]}"${i === idx ? ' aria-current="step"' : ''}><i>${i < idx ? '✓' : i + 1}</i>${s[1]}${s[2] ? `<em>${s[2]}</em>` : ''}</button>`).join('');
+    $('stepper').innerHTML = STEPS.map((s, i) => { const dn = i !== idx && s[0] === 'marker' && c.marks > 0; return `<button type="button" class="st ${dn ? 'done' : i === idx ? 'now' : ''}" data-v="${s[0]}"${i === idx ? ' aria-current="step"' : ''}><i>${dn ? '✓' : i + 1}</i>${s[1]}${s[2] ? `<em>${s[2]}</em>` : ''}</button>`; }).join('');
     $('stepper').querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => RBS.go(b.dataset.v)));
   }
   RBS.on('view', () => { dismiss(); render(); });
