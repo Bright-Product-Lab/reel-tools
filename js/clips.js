@@ -13,7 +13,7 @@
 
   // ---------- file check: frame rate and audio ----------
   // Known cameras (from Rodney's footage notes). Anything else just reports what it finds.
-  const RULES = [{re: /^MVI_/i, cam: 'Canon', fps: 29.97, audio: false}, {re: /^A011/i, cam: 'Panasonic', fps: 59.94, audio: true}];
+  const RULES = [{re: /^MVI_/i, cam: 'Canon', fps: 59.94, audio: false, slow: true}, {re: /^A011/i, cam: 'Panasonic', fps: 59.94, audio: true}];
   const expectedFor = name => RULES.find(r => r.re.test(name)) || null;
   const STD = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60];
   const snap = f => { if(!f) return null; const n = STD.reduce((b, x) => Math.abs(x - f) < Math.abs(b - f) ? x : b, STD[0]); return Math.abs(n - f) / n < 0.03 ? n : Math.round(f * 100) / 100; };
@@ -45,6 +45,10 @@
       setTimeout(finish, 6000);
     });
   }
+  // Speed: Canon MVI_ files are stamped to play at half speed. Default them to normal (2x); anything else 1x.
+  const SPEEDS = [[1, 'As shot'], [2, 'Normal (2x)'], [4, 'Fast (4x)']];
+  const speedOf = c => c.speed != null ? c.speed : ((expectedFor(c.name) || {}).slow ? 2 : 1);
+  const speedTag = sp => sp === 1 ? '' : '_' + (Math.round(sp * 100) / 100) + 'x';
   function sourcesWithMarks(){
     return (RBS.marker ? RBS.marker.clips() : []).filter(c => c.marks.some(m => m.end > m.start));
   }
@@ -70,12 +74,16 @@
     return out;
   }
   const fmtAudio = a => a === true ? 'audio' : a === false ? 'no audio' : 'audio unknown';
+  function speedSel(r){
+    const c = (RBS.marker.clips().find(x => x.name === r.name)) || {}, cur = speedOf(c);
+    return `<select class="cd-speed" data-clip="${esc(r.name)}" aria-label="Speed for ${esc(r.name)}">${SPEEDS.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('')}</select>${r.e && r.e.slow && cur === 1 ? ' <em>slow-mo</em>' : ''}`;
+  }
   function tableHtml(rows, pending){
-    return `<table class="cd-tbl"><thead><tr><th>Clip</th><th>Frame rate</th><th>Audio</th><th></th></tr></thead><tbody>${rows.map(r => {
-      if(r.missing) return `<tr class="bad"><td>${esc(r.name)}</td><td colspan="2">not loaded</td><td>Drag the video in again</td></tr>`;
+    return `<table class="cd-tbl"><thead><tr><th>Clip</th><th>Frame rate</th><th>Audio</th><th>Speed</th><th></th></tr></thead><tbody>${rows.map(r => {
+      if(r.missing) return `<tr class="bad"><td>${esc(r.name)}</td><td colspan="3">not loaded</td><td>Drag the video in again</td></tr>`;
       const e = r.e;
-      return `<tr class="${r.ok ? 'ok' : 'warn'}"><td>${esc(r.name)}</td><td>${fpsLabel(r.p.fps)}${e ? ` <em>expected ${e.fps}</em>` : ''}</td><td>${fmtAudio(r.p.audio)}${e ? ` <em>expected ${e.audio ? 'yes' : 'none'}</em>` : ''}</td><td>${r.ok ? '✓' : '!'}</td></tr>`;
-    }).join('')}${pending ? '<tr><td colspan="4"><em>Checking…</em></td></tr>' : ''}</tbody></table>`;
+      return `<tr class="${r.ok ? 'ok' : 'warn'}"><td>${esc(r.name)}</td><td>${fpsLabel(r.p.fps)}${e ? ` <em>expected ${e.fps}</em>` : ''}</td><td>${fmtAudio(r.p.audio)}${e ? ` <em>expected ${e.audio ? 'yes' : 'none'}</em>` : ''}</td><td>${speedSel(r)}</td><td>${r.ok ? '✓' : '!'}</td></tr>`;
+    }).join('')}${pending ? '<tr><td colspan="5"><em>Checking…</em></td></tr>' : ''}</tbody></table>`;
   }
 
   // Plan: one entry per mark. Folders are the tagged players (or the category when nobody is tagged).
@@ -85,8 +93,8 @@
       if(!(m.end > m.start)) return;
       const names = (m.players || []).map(p => safe(p.name)).filter(Boolean);
       const folders = names.length ? names : [safe(m.category) || 'Team'];
-      const base = [names.join(' + ') || safe(m.category) || 'Team', safe(c.name), mmss(m.start)].filter(Boolean).join('_');
-      out.push({c, m, folders, base});
+      const sp = speedOf(c), base = [names.join(' + ') || safe(m.category) || 'Team', safe(c.name), mmss(m.start)].filter(Boolean).join('_') + speedTag(sp);
+      out.push({c, m, folders, base, speed: sp});
     }));
     return out;
   }
@@ -109,6 +117,7 @@
         rec.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
         rec.onstop = () => done(null, new Blob(chunks, {type: (mime || 'video/webm').split(';')[0]}));
         rec.start(250);
+        v.playbackRate = item.speed || 1;
         v.play().then(() => {
           const tick = () => {
             if(cancelled){ try { rec.stop(); } catch(e){} return; }
@@ -140,7 +149,7 @@
   function showIntro(){
     const p = plan(), n = counts(p), canDir = !!window.showDirectoryPicker, mime = pickMime(), PJ = RBS.project.get(), pjReady = RBS.project.ready();
     if(!n.marks){ body().innerHTML = '<p class="cd-big">There are no marks to cut yet.</p><button class="btn lime" id="cdGoMark">Back to Mark</button>'; $('cdGoMark').onclick = close; return; }
-    const secs = Math.round(p.reduce((s, x) => s + (x.m.end - x.m.start), 0));
+    const secs = Math.round(p.reduce((s, x) => s + (x.m.end - x.m.start) / (x.speed || 1), 0));
     body().innerHTML = `<p class="cd-big">${n.marks} mark${n.marks === 1 ? '' : 's'} become ${n.files} clip file${n.files === 1 ? '' : 's'}.</p>
       <ul class="cd-list"><li>Each clip is the part between In and Out, as its own ${mime.includes('webm') ? 'WebM' : 'MP4'} file.</li>
       <li>Each tagged player gets a copy in their own folder.</li>
@@ -158,7 +167,11 @@
       $('cdCheck').innerHTML = tableHtml(rows, false) + (bad.length ? `<div class="notice warn" style="margin:10px 0 0"><span class="nd"></span><div class="nb"><b>${bad.length} of ${rows.length} source file${rows.length === 1 ? '' : 's'} differ from what the camera should give.</b><ol>${bad.slice(0, 4).map(r => `<li>${esc(r.name)}: ${esc(r.notes.join('; '))}</li>`).join('')}</ol></div></div>` : '');
       $('cdGo').disabled = false; $('cdGo').textContent = bad.length ? label() + ' anyway' : label();
     });
-    $('cdGo').onclick = () => { if(canDir && !pjReady){ box.hidden = true; RBS.project.open(() => { box.hidden = false; showIntro(); }); } else start(p, canDir); };
+    $('cdCheck').addEventListener('change', e => {
+      const sel = e.target.closest('.cd-speed'); if(!sel) return;
+      const c = RBS.marker.clips().find(x => x.name === sel.dataset.clip); if(c) c.speed = +sel.value;
+    });
+    $('cdGo').onclick = () => { p.forEach(x => { x.speed = speedOf(x.c); x.base = x.base.replace(/_[\d.]+x$/, '') + speedTag(x.speed); }); if(canDir && !pjReady){ box.hidden = true; RBS.project.open(() => { box.hidden = false; showIntro(); }); } else start(p, canDir); };
   }
 
   async function start(p, canDir){
@@ -207,5 +220,5 @@
 
   function open(){ box.hidden = false; showIntro(); }
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && !box.hidden && !running) close(); });
-  RBS.clips = {open, plan, counts, safe, mmss, probe, judge, expectedFor};
+  RBS.clips = {open, plan, counts, safe, mmss, probe, judge, expectedFor, speedOf};
 })();
