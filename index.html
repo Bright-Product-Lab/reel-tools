@@ -52,7 +52,9 @@
   <div class="taskbar" id="taskbar" hidden>
     <div class="tb-title"><b id="tbTitle"></b><span id="tbStatus"></span></div>
     <nav class="stepper" id="stepper" aria-label="Steps"></nav>
+    <button class="btn sm ghost" id="tbProj"></button>
     <button class="btn sm ghost" id="tbHelp">How this works</button>
+    <button class="btn ghost tb-go2" id="tbGo2" hidden></button>
     <button class="btn lime tb-go" id="tbGo"></button>
   </div>
   <div class="notice" id="notice" role="alert" hidden></div>
@@ -207,9 +209,10 @@
     <div class="marks-drawer" id="marksDrawer" aria-hidden="true" role="dialog" aria-label="Marks">
     <div class="gp marks">
       <div class="ph"><b>Marks</b><span class="mono" id="markCount">0</span><span id="markSplit"></span><span class="sp"></span>
-        <button class="btn sm lime" id="sendToResolveBtn" title="Hand these marks to DaVinci Resolve">Send to Resolve ›</button>
+        <button class="btn sm lime" id="saveClipsBtn" title="Cut every mark into its own clip file">Save clips from marks</button>
+        <button class="btn sm ghost" id="sendToVerticalBtn" title="Open these marks in the Vertical Maker">Send marks to cropper</button>
         <details class="menu"><summary class="btn sm ghost">More</summary><div class="menu-pop">
-        <button class="btn sm ghost" id="sendToVerticalBtn" title="Open these marks in the Vertical Maker">Frame vertical</button>
+        <button class="btn sm ghost" id="sendToResolveBtn" title="Hand these marks to DaVinci Resolve">Send to Resolve</button>
         <button class="btn sm ghost" id="exportCsvBtn" title="Export marks as CSV">CSV</button>
         <button class="btn sm ghost" id="exportJsonBtn" title="Export marks + rosters as JSON for the render pipeline">Export marks</button>
         <label class="btn sm ghost" for="importInput" title="Import marks (JSON or CSV) to resume or update">Import</label>
@@ -409,6 +412,9 @@
 <script src="js/marker.js"></script>
 <script src="js/vertical.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/projectlib.js"></script>
+<script src="js/project.js"></script>
+<script src="js/clips.js"></script>
 <script src="js/fcpxml.js"></script>
 <script src="js/handoff.js"></script>
 <script src="js/tm/pricing.js"></script>

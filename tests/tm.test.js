@@ -338,3 +338,33 @@ test('fcpxml: the 1-clip test file has one timeline and one clip, and unknown fp
   assert.match(r.xml, /<project name="Reel Bin Test">/);
   assert.ok(r.warnings.some(w => w.includes('MVI_0768')));
 });
+
+/* ---------------- project helpers ---------------- */
+const plib = require('../js/projectlib.js');
+function fakeDir(tree, kind){
+  const d = {kind: 'directory', created: {}, async *entries(){ for(const k of Object.keys(tree)){ yield [k, tree[k] === null ? {kind: 'file'} : fakeDir(tree[k])]; } },
+    async getDirectoryHandle(n, o){ if(!(n in tree)){ if(!(o && o.create)) throw new Error('NotFound'); tree[n] = {}; } return fakeDir(tree[n]); }};
+  return d;
+}
+test('projectlib: scan finds clips in subfolders and reports missing ones', async () => {
+  const dir = fakeDir({'MVI_0768.MP4': null, fishbowl: {'A011C010_08m42s.mp4': null, deeper: {'A011C019.MOV': null}}, '.hidden': {'MVI_9.MP4': null}, 'notes.txt': null});
+  const r = await plib.scan(dir, ['MVI_0768', 'A011C010_08m42s', 'A011C019', 'MVI_9', 'Nope']);
+  assert.equal(r.found.MVI_0768, 'MVI_0768.MP4');
+  assert.equal(r.found.A011C010_08m42s, 'fishbowl/A011C010_08m42s.mp4');
+  assert.equal(r.found.A011C019, 'fishbowl/deeper/A011C019.MOV');
+  assert.deepEqual(r.missing.sort(), ['MVI_9', 'Nope']);       // hidden folders skipped
+  assert.equal(r.scanned, 3);
+});
+test('projectlib: match is case-insensitive and depth is capped', async () => {
+  const dir = fakeDir({a: {b: {c: {'Deep.MP4': null}}}, 'clip.mp4': null});
+  assert.equal((await plib.scan(dir, ['CLIP'])).found.CLIP, 'clip.mp4');
+  assert.deepEqual((await plib.scan(dir, ['Deep'], 1)).missing, ['Deep']);
+  assert.equal((await plib.scan(dir, ['Deep'], 5)).found.Deep, 'a/b/c/Deep.MP4');
+});
+test('projectlib: createLayout makes Project/Clips and Project/Marks, name made safe', async () => {
+  const tree = {};
+  const made = await plib.createLayout(fakeDir(tree), 'Cy Springs: vs/Falcons 12-06?');
+  assert.equal(made.rootName, 'Cy Springs vsFalcons 12-06');
+  assert.deepEqual(Object.keys(tree[made.rootName]).sort(), ['Clips', 'Marks']);
+  assert.deepEqual(plib.layout('').subs, ['Clips', 'Marks']);
+});

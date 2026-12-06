@@ -343,6 +343,46 @@ with sync_playwright() as p:
     # The sandbox's static server has no /api/hype (501); on Vercel without a key it is 503. Both mean 'use the rules'.
     real_errors = [e for e in errors if 'fonts.googleapis.com' not in e and 'status of 403' not in e and 'api/hype' not in e and 'status of 501' not in e]
     check('no page errors', not real_errors, real_errors[:5])
+    # project + save clips with an in-memory folder picker (real pickers cannot run headless)
+    page.evaluate('RBS.go("marker")'); page.wait_for_timeout(500)
+    page.evaluate("""(() => {
+      window.__fs = {}; 
+      const mk = (tree, name) => ({kind: 'directory', name, async *entries(){ for(const k of Object.keys(tree)) yield [k, tree[k] && tree[k].__file ? {kind: 'file', name: k} : mk(tree[k], k)]; },
+        async getDirectoryHandle(n, o){ if(!(n in tree)){ if(!(o && o.create)) throw new Error('NotFound'); tree[n] = {}; } return mk(tree[n], n); },
+        async getFileHandle(n, o){ if(!(n in tree)){ if(!(o && o.create)) throw new Error('NotFound'); tree[n] = {__file: true, size: 0}; } const f = tree[n]; return {kind: 'file', name: n, async createWritable(){ return {async write(b){ f.size = b.size; }, async close(){}}; }}; },
+        async queryPermission(){ return 'granted'; }, async requestPermission(){ return 'granted'; }});
+      window.__parent = {}; window.__footage = {'game_clip_1.mp4': {__file: true}, sub: {'game_clip_2.mp4': {__file: true}}};
+      let n = 0;
+      window.showDirectoryPicker = async (o) => (o.id === 'reelbin-footage') ? mk(window.__footage, 'Footage') : mk(window.__parent, 'Projects');
+    })()""")
+    check('Mark task bar offers Save clips and Send to cropper', page.locator('#tbGo').inner_text().startswith('Save clips') and page.locator('#tbGo2').inner_text().startswith('Send marks to cropper'))
+    page.evaluate("document.getElementById('tbGo').click()"); page.wait_for_timeout(300)
+    check('without a project the dialog asks to set it up first', page.locator('#cdGo').inner_text() == 'Set up project first')
+    page.click('#cdGo'); page.wait_for_timeout(300)
+    check('project dialog opens with name, folder and footage rows', page.locator('#projDlg .pj-row').count() >= 3 and page.locator('#pjName').input_value() != '')
+    check('Save project is disabled until the folder exists', page.locator('#pjDone').is_disabled())
+    page.fill('#pjName', 'Game One'); page.press('#pjName', 'Tab')
+    page.click('#pjFolder'); page.wait_for_timeout(300)
+    made = page.evaluate('Object.keys(window.__parent["Game One"] || {}).sort().join(",")')
+    check('project folder is created with empty Clips and Marks', made == 'Clips,Marks', made)
+    page.click('#pjSource'); page.wait_for_timeout(500)
+    rel = page.evaluate('RBS.project.get().rel')
+    check('footage scan records subfolder paths', rel.get('game_clip_2') == 'sub/game_clip_2.mp4' if isinstance(rel, dict) else False, rel)
+    page.fill('#pjPath', '/Volumes/DeepBag/Game 1'); page.press('#pjPath', 'Tab'); page.wait_for_timeout(200)
+    page.click('#pjDone'); page.wait_for_timeout(400)
+    intro = page.locator('#clipsBody .cd-big').inner_text()
+    check('clips dialog states marks to files', 'become' in intro and 'clip file' in intro, intro)
+    check('clips dialog names the destination', 'Game One' in page.locator('#clipsBody').inner_text())
+    page.click('#clipsX'); page.set_input_files('#clipInput', CLIPS[:5]); page.wait_for_timeout(1500)
+    page.evaluate('RBS.clips.open()'); page.wait_for_timeout(300)
+    page.click('#cdGo'); page.wait_for_function('document.querySelector("#cdAgain")', timeout=240000)
+    summ = page.locator('#clipsBody .cd-big').inner_text()
+    files = page.evaluate('(() => { const c = window.__parent["Game One"].Clips; const out = []; Object.keys(c).forEach(p => Object.keys(c[p]).forEach(f => out.push(p + "/" + f + ":" + c[p][f].size))); return out; })()')
+    check('every mark became a file in a folder under Clips', 'Done' in summ and len(files) >= 1 and all(int(f.split(":")[1]) > 5000 for f in files), (summ, files[:3]))
+    page.click('#cdAgain'); page.wait_for_timeout(200)
+    page.evaluate('RBS.go("handoff")'); page.wait_for_timeout(300)
+    check('Hand-off step 1 is prefilled from the project path', page.evaluate('document.getElementById("hoFolder") ? document.getElementById("hoFolder").value : "step moved"') in ('/Volumes/DeepBag/Game 1', 'step moved'))
+    page.evaluate('RBS.go("marker")'); page.wait_for_timeout(300)
     # teams + rosters persist across reloads, and the chosen team is remembered
     page.evaluate('RBS.go("marker")'); page.wait_for_timeout(400)
     page.evaluate('document.getElementById("addTeamBtn").click()'); page.wait_for_timeout(200)

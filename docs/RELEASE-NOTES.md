@@ -4,6 +4,8 @@
 Pre-release. Tested with synthetic clips in a browser; not yet through real Resolve.
 
 ### Added
+- Project: name it, create the project folder with an empty Clips folder up front, pick the footage folder (stays where it is; clips are found in subfolders). Full path is asked once, only for Resolve.
+- Save clips from marks: each mark becomes its own MP4, one copy in each tagged player's folder under Clips, cut in this browser from the files on your Mac (real time). Mark now ends with "Save clips from marks" or "Send marks to cropper".
 - Guided "Send to DaVinci Resolve" checklist: test with one clip first, then the full timeline file (FCPXML 1.9, File > Import > Timeline). Each step says what you will see; "It didn't work" gives numbered fixes.
 - Task bar on Mark, Frame and Send: task title, status line, 3-step tracker, one primary button, "How this works" sheet.
 - Notices replace toasts. Green clears itself; gold and red stay until closed and can carry a fix button and steps.
@@ -18,7 +20,8 @@ Pre-release. Tested with synthetic clips in a browser; not yet through real Reso
 
 ### Known issues
 - Resolve import is untested in real Resolve. The helper app route may not work on free Resolve 21.
-- Clips are not yet created from marks (planned, see docs/PLAN-sprint-02.md).
-- Source folder is a typed path; footage in subfolders may show as Media Offline in Resolve.
+- Save clips needs Chrome (folder access) and re-encodes in real time; audio capture and Resolve opening these MP4s are untested on real XA20 footage. Clips cannot be cut from files that are not loaded (drag them in again).
+- Resolve timeline file now uses the real subfolder paths found by the scan; still untested in real Resolve.
+- Resolve project does not open by itself on free Resolve: manual open, one clear step (planned).
 - Teams and rosters are stored per browser address; use Data > Back up / Restore to move them.
 - Phone does not show the task bar.

@@ -149,7 +149,7 @@
   const ghtml = (h) => h;
   function clipInfo(){
     const o = {};
-    (RBS.marker ? RBS.marker.clips() : []).forEach(c => { o[c.name] = {fps: c.fps || null, duration: c.duration || c.dur || 0, w: c.vw || 1920, h: c.vh || 1080, fileName: c.fileName || undefined}; });
+    (RBS.marker ? RBS.marker.clips() : []).forEach(c => { o[c.name] = {fps: c.fps || null, duration: c.duration || c.dur || 0, w: c.vw || 1920, h: c.vh || 1080, fileName: (RBS.project && RBS.project.relPath(c.name)) || c.fileName || undefined}; });
     return o;
   }
   function fcpxmlInput(test){
@@ -173,7 +173,7 @@
     return [
       {t: 'Tell Reel Bin where your footage is', see: 'A folder path that starts with a slash, like /Volumes/DeepBag/Sports/Game 1.', done: 'The path is saved here.',
         blocks: ['The drive has to be plugged in and showing in Finder. If it is not, Resolve will show your clips as red “Media Offline” later. That is fixable (step 3) but easier to avoid.', 'Finder shortcut: right-click the folder, hold Option, choose “Copy … as Pathname”, paste below.', 'Your footage can be in subfolders. Reel Bin assumes the files sit directly in this folder; if not, Resolve’s Relink fixes it in one click.'],
-        body: `<label class="mini" for="hoFolder">Source clips folder on your Mac</label><input class="inp" id="hoFolder" style="width:100%" value="${RBS.esc(cfg.folder)}" placeholder="/Volumes/DeepBag/Sports Video Archive/Game 1">
+        body: `<label class="mini" for="hoFolder">Source clips folder on your Mac</label><input class="inp" id="hoFolder" style="width:100%" value="${RBS.esc(cfg.folder || (RBS.project && RBS.project.get().sourcePath) || '')}" placeholder="/Volumes/DeepBag/Sports Video Archive/Game 1">
           <div class="grid2" style="margin-top:8px"><div><label class="mini" for="hoExt">Clip file type</label><select class="select" id="hoExt" style="width:100%">${['.MP4', '.MOV', '.MXF', '.mp4', '.mov'].map(e => `<option${(cfg.ext || '.MP4') === e ? ' selected' : ''}>${e}</option>`).join('')}</select></div>
           <div><label class="mini" for="hoFps">Timeline frame rate</label><select class="select" id="hoFps" style="width:100%">${['29.97', '59.94', '30', '60', '25', '24', '23.976'].map(e => `<option${cfg.fps === e ? ' selected' : ''}>${e}</option>`).join('')}</select></div></div>
           <button class="btn lime" id="hoS0" style="margin-top:10px">Save and continue</button>`, auto: () => cfg.folder.startsWith('/')},
@@ -230,7 +230,7 @@
   }
   function readHoFields(){
     const f = $('hoFolder'), e = $('hoExt'), p = $('hoFps');
-    if(f){ cfg.folder = clean(f.value); $('rsFolder').value = cfg.folder; }
+    if(f){ cfg.folder = clean(f.value); $('rsFolder').value = cfg.folder; if(RBS.project) RBS.project.update({sourcePath: cfg.folder}); }
     if(e) cfg.ext = e.value;
     if(p){ cfg.fps = p.value; $('rsFps').value = cfg.fps; }
     saveCfg();
@@ -302,6 +302,7 @@
     $('resolveSummary').innerHTML = count ? `<b>${count}</b> marks · <b>${players.size}</b> player${players.size === 1 ? '' : 's'} · <b>${keyed}</b> with keyframes` : 'No marks yet';
   }
   function loadFields(){
+    if(!cfg.folder && RBS.project && RBS.project.get().sourcePath) cfg.folder = RBS.project.get().sourcePath;
     $('rsProject').value = cfg.project && cfg.projectFor === defaultProject() ? cfg.project : defaultProject();
     $('rsFolder').value = cfg.folder; $('rsLut').value = cfg.lut; $('rsMix').value = cfg.mix; $('rsMixRead').textContent = Math.round(cfg.mix * 100) + '%';
     $('rsFps').value = cfg.fps; $('rsFont').value = cfg.font; $('rsSize').value = cfg.size; $('rsCodec').value = cfg.codec; $('rsOut').value = cfg.out || '';
@@ -353,6 +354,7 @@
     RBS.go('handoff');
   }
   $('sendToResolveBtn').addEventListener('click', () => openHandoff(false));
+  $('saveClipsBtn').addEventListener('click', () => RBS.clips.open());
   $('vSendToResolveBtn').addEventListener('click', () => openHandoff(true));
   RBS.on('view', id => { if(id === 'handoff'){ loadFields(); renderAll(); } });
   RBS.on('marks-changed', () => { if(RBS.currentView() === 'handoff') refreshSummary(); });

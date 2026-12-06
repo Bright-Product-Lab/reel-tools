@@ -65,13 +65,16 @@
     const c = counts(), idx = STEPS.findIndex(s => s[0] === v);
     const cfg = {
       marker: {t: 'Mark your plays', s: c.marks ? `${plural(c.marks, 'mark')} on ${plural(c.clips, 'clip')}` : (c.clips ? 'Set in and out, tag, Add mark' : 'Start by loading clips'),
-        go: c.marks ? 'Next: Send to Resolve ›' : (c.clips ? '' : 'Load clips'), act: () => c.marks ? RBS.go('handoff') : $('clipInput').click()},
+        go: c.marks ? 'Save clips from marks' : (c.clips ? '' : 'Load clips'), act: () => c.marks ? RBS.clips.open() : $('clipInput').click(),
+        go2: c.marks ? 'Send marks to cropper' : '', act2: () => $('sendToVerticalBtn').click()},
       vertical: {t: 'Frame for vertical (optional)', s: '', go: 'Next: Send to Resolve ›', act: () => RBS.go('handoff')},
       handoff: {t: 'Send to DaVinci Resolve', s: c.marks ? plural(c.marks, 'mark') : 'No marks yet', go: c.marks ? '' : 'Back to Mark', act: () => RBS.go('marker')}
     }[v];
     $('tbTitle').textContent = cfg.t; $('tbStatus').textContent = cfg.s;
     const go = $('tbGo'); go.hidden = !cfg.go; go.textContent = cfg.go; go.onclick = cfg.act;
+    const go2 = $('tbGo2'); go2.hidden = !cfg.go2; go2.textContent = cfg.go2 || ''; go2.onclick = cfg.act2 || null;
     $('tbHelp').onclick = () => openHelp(v);
+    const pj = $('tbProj'); if(pj){ pj.textContent = 'Project: ' + ((RBS.project && RBS.project.get().name) || 'not set'); pj.onclick = () => RBS.project.open(); }
     $('stepper').innerHTML = STEPS.map((s, i) => { const dn = i !== idx && s[0] === 'marker' && c.marks > 0; return `<button type="button" class="st ${dn ? 'done' : i === idx ? 'now' : ''}" data-v="${s[0]}"${i === idx ? ' aria-current="step"' : ''}><i>${dn ? '✓' : i + 1}</i>${s[1]}${s[2] ? `<em>${s[2]}</em>` : ''}</button>`; }).join('');
     $('stepper').querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => RBS.go(b.dataset.v)));
   }
