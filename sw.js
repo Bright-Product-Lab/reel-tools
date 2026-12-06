@@ -1,6 +1,6 @@
 /* Offline shell cache. Bump VERSION on every release so phones pick up the new build. */
-const VERSION = 'tm-v2.4.0';
-const SHELL = ['./', './index.html', './css/studio.css', './js/store.js', './js/shell.js', './js/marker.js', './js/vertical.js', './js/fcpxml.js', './js/handoff.js',
+const VERSION = 'tm-v2.5.0';
+const SHELL = ['./', './index.html', './css/studio.css', './css/clean.css', './js/ui.js', './js/store.js', './js/shell.js', './js/marker.js', './js/vertical.js', './js/fcpxml.js', './js/handoff.js',
   './js/tm/pricing.js', './js/tm/tokens.js', './js/tm/domain.js', './js/tm/fx.js', './js/tm/smart-edit.js', './js/tm/catalog.js', './js/tm/app.js',
   './manifest.webmanifest', './icons/tape-mark.png', './icons/tape-nameplate.png', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => {

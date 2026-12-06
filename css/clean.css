@@ -1,0 +1,53 @@
+/* Clean-up layer: one status palette (green / gold / red), task bar, notice, help sheet, menus. */
+:root{--ok:#55a630;--warn:#d4a72c;--bad:#e5483a}
+.chip.k-lime,.chip.k-teal{background:var(--ok);color:#0b1407}
+.chip.k-orange,.chip.k-fuchsia{background:var(--warn);color:#1a1405}
+.chip.k-red{background:var(--bad);color:#fff}
+.chip.k-grey{background:#2a2d34;color:#aeb2ba}
+/* task bar */
+.taskbar{display:flex;align-items:center;gap:16px;padding:10px 20px;border-bottom:1px solid var(--line,#2a2d34);flex-wrap:wrap}
+.taskbar[hidden]{display:none}
+.tb-title{display:flex;flex-direction:column;min-width:200px}.tb-title b{font-size:18px;line-height:1.2}.tb-title span{font-size:13px;color:var(--ink-3,#8a8f98)}
+.stepper{display:flex;gap:6px;flex:1;justify-content:center}
+.stepper .st{display:flex;align-items:center;gap:8px;background:none;border:1px solid transparent;border-radius:999px;padding:6px 14px;color:var(--ink-3,#8a8f98);font:inherit;font-size:14px;cursor:pointer}
+.stepper .st i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;border:1px solid currentColor}
+.stepper .st em{font-style:normal;font-size:11px;opacity:.7}
+.stepper .st.now{color:#fff;border-color:var(--ok)}.stepper .st.now i{background:var(--ok);border-color:var(--ok);color:#0b1407;font-weight:700}
+.stepper .st.done{color:var(--ok)}.stepper .st.done i{border-color:var(--ok)}
+.tb-go{height:44px;padding:0 22px;font-size:16px;font-weight:700}
+/* notice (replaces vanishing toasts) */
+.notice{display:flex;align-items:flex-start;gap:12px;margin:10px 20px 0;padding:12px 14px;border-radius:12px;border:1px solid var(--line,#2a2d34);background:#16181d}
+.notice[hidden]{display:none}
+.notice .nd{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}
+.notice .nb{flex:1;font-size:14px;line-height:1.4}.notice .nb ol{margin:6px 0 0;padding-left:18px;font-weight:400}
+.notice.ok{border-color:var(--ok)}.notice.ok .nd{background:var(--ok)}
+.notice.warn{border-color:var(--warn)}.notice.warn .nd{background:var(--warn)}
+.notice.err{border-color:var(--bad)}.notice.err .nd{background:var(--bad)}
+#toast{display:none!important}
+/* help sheet */
+#helpSheet{position:fixed;inset:0;z-index:400;display:flex;justify-content:flex-end}
+#helpSheet[hidden]{display:none}
+.hs-scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(6px)}
+.hs-card{position:relative;width:min(440px,100%);height:100%;background:#14161a;border-left:1px solid var(--line,#2a2d34);display:flex;flex-direction:column}
+.hs-h{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line,#2a2d34)}.hs-h b{font-size:18px}
+.hs-b{padding:8px 18px 24px;overflow:auto}.hs-b h4{margin:18px 0 6px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3,#8a8f98)}
+.hs-b ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.45}
+/* menus */
+.menu{position:relative}.menu>summary{list-style:none;cursor:pointer}.menu>summary::-webkit-details-marker{display:none}
+.menu-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:60;display:flex;flex-direction:column;gap:4px;padding:8px;background:#16181d;border:1px solid var(--line,#2a2d34);border-radius:12px;min-width:160px}
+.menu-pop .btn{justify-content:flex-start}
+/* progressive disclosure */
+.more-tags{margin:2px 0}.more-tags>summary{cursor:pointer;color:var(--ink-3,#8a8f98);font-size:13px;padding:6px 0}.more-tags[open]>summary{color:#fff}
+/* hand-off step card: one line of expectation, nothing else until needed */
+.ho-step.cur .ho-see small,.ho-step.cur .ho-done,.ho-goal small{display:none}
+.ho-step.cur .ho-see{border-left-color:var(--ok)}
+.ho-time{display:none}
+.ho-goal{border-left-color:var(--ok)}
+.ho-help{border-color:var(--warn)}.ho-fix{border-left-color:var(--ok)}
+.ho-fix ol{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.ho-step.cur{border-color:var(--ok)}.ho-meter i.now{background:var(--warn)}.ho-meter i.on{background:var(--ok)}
+@media (max-width:700px){.taskbar{display:none}.notice{margin:8px 12px 0}}
+/* primary actions are green everywhere (green = next action) */
+.btn.lime{background:var(--ok);border-color:var(--ok);color:#0b1407}
+.btn.lime:hover{filter:brightness(1.08)}
+.btn.lime:disabled{background:#2a2d34;border-color:#2a2d34;color:#7c818a}

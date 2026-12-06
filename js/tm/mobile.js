@@ -116,7 +116,8 @@
   /* ---------- build ---------- */
   function build(){
     const rows = document.querySelectorAll('#view-marker .builder .brow');
-    rows.forEach((r, i) => { r.classList.add(i === 0 ? 'm-roster' : i === 3 ? 'm-play' : 'm-sec'); });
+    rows.forEach(r => { r.classList.add(r.querySelector('.rosterChips') ? 'm-roster' : r.querySelector('.playChips') ? 'm-play' : 'm-sec'); });
+    const mt = document.querySelector('#view-marker .more-tags'); if(mt) mt.open = true;
     document.querySelector('#view-marker .builder .addMarkBtn').parentElement.classList.add('m-addrow');
 
     const view = $('view-marker'), gp = view.querySelector('.mk .gp'), stage = $('stage');

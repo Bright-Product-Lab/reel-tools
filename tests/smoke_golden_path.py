@@ -13,6 +13,7 @@ def check(name, ok, detail=''):
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome', headless=True, args=['--autoplay-policy=no-user-gesture-required'])
     ctx = b.new_context(viewport={'width': 1440, 'height': 1000}, accept_downloads=True)
+    ctx.add_init_script("try{localStorage.setItem('rbs_ui_init','true')}catch(e){}; document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('details.more-tags').forEach(d=>d.open=true))")
     page = ctx.new_page()
     errors = []
     hosts = set()
@@ -188,7 +189,7 @@ with sync_playwright() as p:
     page.evaluate('RBS.go("handoff")'); page.wait_for_timeout(300)
     check('hand-off guide renders', page.locator('#hoSteps .ho-step.cur').is_visible() and page.locator('#hoGoal').is_visible())
     # guided Resolve hand-off: step 1 -> test file -> worked -> full file; XML must parse
-    check('guide starts at step 1 with expectations', page.locator('.ho-step.cur .ho-see').count() == 1 and page.locator('.ho-step.cur .ho-done').count() == 1 and page.locator('.ho-step.cur .ho-block').count() == 1)
+    check('guide starts at step 1 with expectations', page.locator('.ho-step.cur .ho-see').count() == 1 and page.locator('#hoGoal').inner_text().strip() != '' and page.locator('#hoSteps .ho-step.cur').count() == 1)
     page.fill('#hoFolder', 'nope'); page.click('#hoS0'); page.wait_for_timeout(200)
     check('bad folder path blocks step 1', page.locator('#hoS0').count() == 1)
     page.fill('#hoFolder', '/Volumes/Deep Bag/Game 1'); page.click('#hoS0'); page.wait_for_timeout(200)
@@ -212,9 +213,9 @@ with sync_playwright() as p:
     check('helper app is demoted under Advanced (closed by default)', page.evaluate('!document.getElementById("hoAdv").open'))
 
     # --- export / import marks with FX ---
-    page.evaluate('RBS.go("marker")'); page.click('#marksToggle'); page.wait_for_timeout(300)
+    page.evaluate('RBS.go("marker")'); page.wait_for_timeout(500); page.click('#marksToggle'); page.wait_for_timeout(300)
     with page.expect_download() as dl:
-        page.click('#exportJsonBtn')
+        page.evaluate('document.querySelectorAll("#marksDrawer details.menu").forEach(d=>d.open=true)'); page.click('#exportJsonBtn')
     jp = f'{OUT}/highlight_marks.json'; dl.value.save_as(jp)
     data = json.load(open(jp))
     withfx = [m for m in data['marks'] if m.get('fxPresetId')]
@@ -235,6 +236,7 @@ with sync_playwright() as p:
     # CSV still works
     page.wait_for_timeout(400)
     if page.evaluate('RBS.drawerOpen()'): page.click('#scrim', force=True); page.wait_for_timeout(300)   # existing: Export opens the step drawer
+    page.evaluate('document.querySelectorAll("#marksDrawer details.menu").forEach(d=>d.open=true)')
     if not page.locator('#exportCsvBtn').is_visible(): page.click('#marksToggle'); page.wait_for_timeout(300)
     with page.expect_download() as dl:
         page.click('#exportCsvBtn')

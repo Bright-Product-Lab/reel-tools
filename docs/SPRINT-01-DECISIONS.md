@@ -127,3 +127,11 @@ Fix in the same change: Style and Team sheets did not open from the Clips home (
 - Helper app kept under Advanced with a pre-check (Workspace menu must show Scripts) and a Gatekeeper pre-warning.
 - Not carried by the file: look, vertical framing, name bug, render queue. Honest limit stated in the UI.
 - Untested: real Resolve import. Structure is validated (XML parses, whole-frame times, escaped names) only.
+
+## UI cleanup pass: Mark + Hand-off (user feedback: unclear golden path, too many captions, poor status colors and errors)
+- Task bar on Mark, Frame, Send: task title, one status line, 3-step stepper (Mark > Frame optional > Send), one green primary button, "How this works".
+- Captions removed from markup; their text now lives in one "How this works" sheet per screen (`js/ui.js`).
+- Progressive disclosure: Zoom/Direction/Note under "More tags"; Team setup folded on first visit; Back up/Restore under "Data"; CSV/Import/Export/Frame vertical under "More" in Marks; planned targets removed from the Hand-off list.
+- Status palette is three colors: green = done or next action, gold = needs attention, red = failed. Primary buttons are green.
+- Toasts replaced by a notice: green auto-clears; gold and red stay until closed (X or Esc), can carry a fix button and short numbered fix steps. Hand-off failures use it.
+- Phone: stepper/task bar not shown (phone keeps its tab bar). Open decision.

@@ -117,7 +117,7 @@
 
   function renderTargets(){
     const el = $('hoTargets'); el.innerHTML = '';
-    TARGETS.forEach(t => {
+    TARGETS.filter(t => t.live).forEach(t => {
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'tgt' + (t.id === target ? ' on' : '') + (t.live ? '' : ' planned');
       const chip = !t.live ? '<span class="chip k-grey">Planned</span>' : (t.bridge ? '<span class="chip k-lime">Timeline file</span>' : '<span class="chip k-lime">Ready</span>');
@@ -159,8 +159,8 @@
   const stamp = () => { const d = new Date(), p = x => String(x).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
   function saveTimeline(test){
     readFields();
-    if(!allMarks().length){ RBS.toast('Add some marks first', 'orange'); return false; }
-    if(!cfg.folder.startsWith('/')){ RBS.toast('Step 1 first: paste the folder path (it starts with /)', 'orange'); return false; }
+    if(!allMarks().length){ RBS.toast('There are no marks to send yet.', 'orange', {fix: {label: 'Go to Mark', fn: () => RBS.go('marker')}}); return false; }
+    if(!cfg.folder.startsWith('/')){ RBS.toast('Reel Bin does not know where your footage is yet.', 'orange', {fix: {label: 'Go to step 1', fn: () => { guide.step = 0; saveGuide(); renderGuide(); }}}); return false; }
     saveCfg();
     const r = RBS.fcpxml.build(fcpxmlInput(test));
     RBS.saveFile(test ? 'Reel Bin Test.fcpxml' : `Reel Bin ${stamp()}.fcpxml`, r.xml, 'application/xml');
@@ -212,14 +212,12 @@
       return `<div class="bstep ho-step cur">${head}
         <div class="ho-see"><small>You’ll see</small><span>${RBS.esc(s.see)}</span></div>
         <div class="ho-body">${s.body}</div>
-        <div class="ho-done"><small>Done when</small><span>${RBS.esc(s.done)}</span></div>
-        <details class="ho-block"><summary>If something is blocking you</summary><ul>${s.blocks.map(b => `<li>${RBS.esc(b)}</li>`).join('')}</ul></details>
         ${i > 0 ? '<button class="btn sm ghost ho-back" id="hoBack">Back</button>' : ''}</span></div>`;
     }).join('');
     const go = (d) => { guide.step = Math.max(0, Math.min(n - 1, guide.step + d)); guide.failed = ''; saveGuide(); renderGuide(); };
     const on = (id, fn) => { const el = $(id); if(el) el.addEventListener('click', fn); };
     on('hoBack', () => go(-1));
-    on('hoS0', () => { readHoFields(); if(!cfg.folder.startsWith('/')){ RBS.toast('The path starts with a slash. Use the Finder shortcut above.', 'orange'); $('hoFolder').focus(); return; } saveCfg(); go(1); });
+    on('hoS0', () => { readHoFields(); if(!cfg.folder.startsWith('/')){ RBS.toast('That is not a folder path. It must start with a slash.', 'orange', {steps: ['In Finder, right-click your footage folder.', 'Hold Option and choose “Copy … as Pathname”.', 'Paste it into the box.']}); $('hoFolder').focus(); return; } saveCfg(); go(1); });
     on('hoS1', () => { if(saveTimeline(true)) go(1); });
     on('hoS3', () => { if(saveTimeline(false)){ RBS.emit('step-done', {step: 'handoff', next: null}); go(1); } });
     on('hoWorked', () => go(1));
@@ -238,16 +236,16 @@
   }
   const HELP = {
     start: {q: 'What did you see in Resolve?', opts: [
-      ['grey', 'The Import menu is greyed out, or I only see a list of projects', 'Resolve needs an open project first. In the project list, double-click “Untitled Project” or press New Project. Then File › Import › Timeline… works. Try the import again.'],
-      ['red', 'The clip is there but red, or says Media Offline', 'The timeline imported fine; Resolve just cannot find the video. Select the clip, right-click › Relink Selected Clips…, and choose the folder that holds your footage. If it still fails, go back to step 1 and check the folder path and the file type (.MP4 vs .MOV).'],
-      ['err', 'Resolve showed an error, or the timeline is empty', 'Check the version: Resolve menu › About DaVinci Resolve. Older than 18 may reject this file. If you are on 18 or newer, use the Marks file option on the left (JSON + CSV) and tell me the exact error text so I can fix the file.'],
-      ['none', 'Nothing happened after I picked the file', 'Look in the Media Pool (top left) for a timeline named “Reel Bin Test”. If it is not there, try File › Import › Timeline… once more and make sure you chose the .fcpxml file, not a video. If it is still missing, use the Marks file option.']]}
+      ['grey', 'The Import menu is greyed out, or I only see a list of projects', 'Resolve needs an open project first. | In the project list, double-click “Untitled Project” or press New Project. | Choose File › Import › Timeline… again.'],
+      ['red', 'The clip is there but red, or says Media Offline', 'The timeline imported; Resolve just cannot find the video. | Select the clip, right-click › Relink Selected Clips… | Choose the folder with your footage. | Still red: go back to step 1 and check the folder path and file type.'],
+      ['err', 'Resolve showed an error, or the timeline is empty', 'Resolve menu › About DaVinci Resolve: older than 18 may reject this file. | On 18 or newer, copy the exact error text and send it to Claude. | Meanwhile use the Marks file option on the left.'],
+      ['none', 'Nothing happened after I picked the file', 'Look in the Media Pool (top left) for “Reel Bin Test”. | Not there: File › Import › Timeline… again and pick the .fcpxml file, not a video. | Still missing: use the Marks file option.']]}
   };
   function renderHelp(){
     const box = $('hoHelp');
     if(!guide.failed){ box.hidden = true; box.innerHTML = ''; return; }
     box.hidden = false;
-    box.innerHTML = `<b>${HELP.start.q}</b><div class="ho-opts">${HELP.start.opts.map((o, i) => `<button class="cp ho-opt${guide.failed === 'o' + i ? ' on' : ''}" data-o="${i}">${RBS.esc(o[1])}</button>`).join('')}</div>${guide.failed.startsWith('o') ? `<div class="ho-fix">${RBS.esc(HELP.start.opts[+guide.failed.slice(1)][2])}</div>` : ''}<button class="btn sm ghost" id="hoHelpClose">Close</button>`;
+    box.innerHTML = `<b>${HELP.start.q}</b><div class="ho-opts">${HELP.start.opts.map((o, i) => `<button class="cp ho-opt${guide.failed === 'o' + i ? ' on' : ''}" data-o="${i}">${RBS.esc(o[1])}</button>`).join('')}</div>${guide.failed.startsWith('o') ? `<div class="ho-fix"><ol>${HELP.start.opts[+guide.failed.slice(1)][2].split(' | ').map(x => `<li>${RBS.esc(x)}</li>`).join('')}</ol></div>` : ''}<button class="btn sm ghost" id="hoHelpClose">Close</button>`;
     box.querySelectorAll('[data-o]').forEach(b => b.addEventListener('click', () => { guide.failed = 'o' + b.dataset.o; saveGuide(); renderHelp(); }));
     $('hoHelpClose').addEventListener('click', () => { guide.failed = ''; saveGuide(); renderHelp(); });
   }

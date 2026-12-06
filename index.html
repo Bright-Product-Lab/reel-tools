@@ -16,6 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="css/studio.css">
+<link rel="stylesheet" href="css/clean.css">
 <link rel="stylesheet" href="css/tm-mobile.css">
 </head>
 <body>
@@ -43,10 +44,18 @@
     <div class="game mono" id="gameLine"></div>
     <span class="sp"></span>
     <span class="chip k-lime" id="saveChip" title="Rosters, tags and marks are saved in this browser. Video files never leave your device.">Saved on this device</span>
-    <button class="btn sm ghost" id="backupBtn" title="Download a full backup (teams, tag libraries, marks) as JSON">Back up</button>
-    <label class="btn sm ghost" for="restoreInput" title="Restore a backup or import a marks JSON/CSV">Restore</label>
-    <input id="restoreInput" type="file" accept=".json,.csv,application/json,text/csv" hidden>
+    <details class="menu data-menu"><summary class="btn sm ghost">Data</summary><div class="menu-pop">
+      <button class="btn sm ghost" id="backupBtn" title="Download a full backup (teams, tag libraries, marks) as JSON">Back up</button>
+      <label class="btn sm ghost" for="restoreInput" title="Restore a backup or import a marks JSON/CSV">Restore</label>
+      <input id="restoreInput" type="file" accept=".json,.csv,application/json,text/csv" hidden></div></details>
   </header>
+  <div class="taskbar" id="taskbar" hidden>
+    <div class="tb-title"><b id="tbTitle"></b><span id="tbStatus"></span></div>
+    <nav class="stepper" id="stepper" aria-label="Steps"></nav>
+    <button class="btn sm ghost" id="tbHelp">How this works</button>
+    <button class="btn lime tb-go" id="tbGo"></button>
+  </div>
+  <div class="notice" id="notice" role="alert" hidden></div>
 
   <!-- ===================== REEL MARKER ===================== -->
   <section class="view on" id="view-marker" aria-label="Reel Marker">
@@ -54,7 +63,7 @@
       <!-- player + builder -->
       <div class="col">
         <div class="gp">
-          <div class="ptitle" id="clipTitle"><b>No clip loaded</b><small>Drop a clip in, or use + in the queue</small></div>
+          <div class="ptitle" id="clipTitle"><b>No clip loaded</b></div>
           <div class="stage" id="stage">
             <video id="video" playsinline preload="metadata"></video>
             <div class="empty" id="stageEmpty">No clip loaded</div>
@@ -129,18 +138,19 @@
             <button class="btn teal" id="outEndBtn" title="Set out to the clip's end">End ⇥</button>
           </div>
           <div class="builder">
-            <div class="pend">In <span class="mono" id="pendingIn">—</span> Out <span class="mono" id="pendingOut">—</span> Length <span class="mono" id="pendingLen">—</span>
-              <span class="steps">① Players → ② Category → ③ Zoom → ④ Play → ⑤ Direction → ⑥ Add mark</span></div>
+            <div class="pend">In <span class="mono" id="pendingIn">—</span> Out <span class="mono" id="pendingOut">—</span> Length <span class="mono" id="pendingLen">—</span></div>
             <div class="brow"><div class="bl">Players</div><div class="chips rosterChips"></div></div>
             <div class="brow"><div class="bl">Category</div><div class="chips categoryChips"></div></div>
-            <div class="brow"><div class="bl">Zoom<br><small style="letter-spacing:0;text-transform:none">crop favors</small></div><div class="chips zoomChips"></div></div>
             <div class="brow"><div class="bl">Play type</div><div class="chips playChips"></div></div>
-            <div class="brow"><div class="bl">Direction<br><small style="letter-spacing:0;text-transform:none">for the editor</small></div><div class="chips directionChips"></div></div>
+            <details class="more-tags"><summary>More tags: zoom, direction, note</summary>
+            <div class="brow"><div class="bl">Zoom</div><div class="chips zoomChips"></div></div>
+                        <div class="brow"><div class="bl">Direction</div><div class="chips directionChips"></div></div>
             <div class="brow"><div class="bl">Note</div>
               <div style="display:flex;flex-direction:column;gap:8px">
                 <div style="display:flex;gap:8px"><input class="inp noteInput" style="flex:1" placeholder="One-off note (optional). Enter to attach"><button class="btn sm icon ghost addNoteBtn" title="Attach note">＋</button></div>
                 <div class="chips pendingNotes"></div>
               </div></div>
+                        </details>
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
               <button class="btn lime addMarkBtn" style="height:46px;padding:0 22px;font-size:16px">✓ Add mark <span class="key" style="opacity:.7">Enter</span></button>
               <span class="status" id="markStatus"></span>
@@ -172,7 +182,6 @@
             <div class="colors"><label><input type="color" id="homeColorInput" value="#1D3B6B"> Home jersey</label><label><input type="color" id="awayColorInput" value="#FFFFFF"> Away jersey</label></div>
             <div class="ph" style="padding:4px 0 8px"><b>Roster</b><span class="sp"></span><button class="btn sm teal" id="addPlayerBtn">+ Player</button></div>
             <div class="roster" id="rosterList"></div>
-            <p class="hint" style="margin-top:10px">Press 1–9 while reviewing to toggle a player. Jersey color identifies the team; the number identifies the player. Game date fills from the first clip's file date (not camera metadata), so edit it if it's off.</p>
           </div>
         </div>
 
@@ -189,7 +198,6 @@
             <label class="tgl"><input type="checkbox" id="hideShortToggle"> Hide clips under <span id="shortThresholdLabel">3</span>s (<span id="shortCount">0</span> found)</label>
             <div class="cl" id="clipList"></div>
             <label class="dropzone" for="clipInput">Drop video clips (and hints.json) anywhere, or click to add</label>
-            <p class="hint">Team vs. B-roll is tagged per mark, so one clip can hold both. Files never upload; marks re-attach by file name.</p>
           </div>
         </div>
       </div>
@@ -199,12 +207,13 @@
     <div class="marks-drawer" id="marksDrawer" aria-hidden="true" role="dialog" aria-label="Marks">
     <div class="gp marks">
       <div class="ph"><b>Marks</b><span class="mono" id="markCount">0</span><span id="markSplit"></span><span class="sp"></span>
-        <button class="btn sm orange" id="sendToResolveBtn" title="Hand these marks to DaVinci Resolve or another companion app">Hand-off ›</button>
-        <button class="btn sm teal" id="sendToVerticalBtn" title="Open these marks in the Vertical Maker">To Vertical ›</button>
+        <button class="btn sm lime" id="sendToResolveBtn" title="Hand these marks to DaVinci Resolve">Send to Resolve ›</button>
+        <details class="menu"><summary class="btn sm ghost">More</summary><div class="menu-pop">
+        <button class="btn sm ghost" id="sendToVerticalBtn" title="Open these marks in the Vertical Maker">Frame vertical</button>
         <button class="btn sm ghost" id="exportCsvBtn" title="Export marks as CSV">CSV</button>
-        <button class="btn sm lime" id="exportJsonBtn" title="Export marks + rosters as JSON for the render pipeline">Export marks</button>
+        <button class="btn sm ghost" id="exportJsonBtn" title="Export marks + rosters as JSON for the render pipeline">Export marks</button>
         <label class="btn sm ghost" for="importInput" title="Import marks (JSON or CSV) to resume or update">Import</label>
-        <input id="importInput" type="file" accept=".json,.csv,application/json,text/csv" hidden>
+        <input id="importInput" type="file" accept=".json,.csv,application/json,text/csv" hidden></div></details>
         <button class="btn sm icon ghost" id="marksClose" title="Close marks (M or Esc)" aria-label="Close marks">✕</button>
       </div>
       <div class="mtools">
@@ -240,12 +249,11 @@
           </div>
           <label class="dropzone" for="vFileInput">Drop wide clips here</label>
         </div>
-        <p class="hint" style="padding:0 6px">Clips play in this order in the final vertical. Use ▲▼ to reorder. Each clip keeps its own trim, keyframes and speed.</p>
       </div>
 
       <div class="col">
         <div class="gp">
-          <div class="ptitle" id="vTitle"><b>No clip</b><small>Add a wide clip to frame it for 9:16</small></div>
+          <div class="ptitle" id="vTitle"><b>No clip</b></div>
           <div class="vstage-wrap">
             <div>
               <div class="vstage" id="vStage">
@@ -270,7 +278,6 @@
             <button class="btn ghost" id="vDelKf" title="Delete selected keyframe (Delete)">Delete ◆</button>
             <button class="btn ghost" id="vResetKf" title="Clear all keyframes for this clip">Reset</button>
           </div>
-          <p class="hint" style="padding:6px 16px 14px">Paused: drag the box to frame and scroll, pinch or drag the corner dot to zoom. Each change drops a ◆ keyframe. Playing: drag to paint a path. Then replay and zoom for a second pass, which keeps your pan. Drag a ◆ on the track to retime it.</p>
         </div>
       </div>
 
@@ -285,15 +292,12 @@
             <div class="rowf"><span class="bl">Presets</span><div class="chips" id="vPresetChips"></div></div>
             <div class="rowf"><span class="bl">Transition</span><div class="chips" id="vMotionChips"></div></div>
             <p class="hint" id="vMotionHint"></p>
-            <p class="hint">On the track: <span style="color:var(--fuchsia)">◆ Smooth</span> · <span style="color:var(--orange)">◆ Sport</span> · <span style="color:var(--red)">◆ Movie</span> · <span style="color:var(--teal)">● painted path</span></p>
             <div class="sharp" id="vSharp"><span class="big" id="vUpscale">1.78×</span><span id="vSharpTxt">upscale to 1080×1920</span></div>
-            <p class="hint">9:16 from a 1920×1080 clip keeps about 32% of the width. Above 2.4× upscale the result looks soft (red).</p>
           </div>
           <div class="tpane" data-pane="trim">
             <div class="rowf"><span class="bl">In</span><span class="mono" id="vTrimIn">0:00.00</span><button class="btn sm teal" id="vSetIn">Set at playhead</button></div>
             <div class="rowf"><span class="bl">Out</span><span class="mono" id="vTrimOut">0:00.00</span><button class="btn sm teal" id="vSetOut">Set at playhead</button></div>
             <div class="rowf"><span class="bl">Speed</span><div class="chips" id="vSpeedChips"></div></div>
-            <p class="hint">Trim starts at the full clip; shorten from either end. Speed applies to this clip in the export (audio is pitch-corrected).</p>
           </div>
           <div class="tpane" data-pane="logo">
             <div class="rowf"><span class="bl">Image</span><label class="btn sm teal" for="vLogoInput">Choose logo</label><button class="btn sm ghost" id="vLogoClear">Remove</button></div>
@@ -301,7 +305,6 @@
             <div class="rowf"><span class="bl">Position</span><div class="chips" id="vLogoPos"></div></div>
             <div class="rowf"><span class="bl">Size</span><input type="range" id="vLogoSize" min="0.08" max="0.6" step="0.01" value="0.22"></div>
             <div class="rowf"><span class="bl">Opacity</span><input type="range" id="vLogoOpacity" min="0.1" max="1" step="0.05" value="0.9"></div>
-            <p class="hint">The logo is baked into every clip of the export. PNG with transparency works best.</p>
           </div>
           <div class="tpane" data-pane="export">
             <div class="rowf"><span class="bl">Quality</span><div class="chips" id="vQualChips"></div></div>
@@ -314,7 +317,6 @@
               <b style="font-size:13px">Full quality on your Mac</b>
               <div class="rowf"><button class="btn sm teal" id="vDlJson">Keyframes JSON</button><button class="btn sm teal" id="vDlSh">ffmpeg script (.sh)</button><button class="btn sm ghost" id="vCopyCmd">Copy command</button></div>
               <pre class="cmd" id="vCmd">Add a clip to see the ffmpeg command.</pre>
-              <p class="hint">Put the script next to the source clips and run <span class="mono">bash vertical_reframe.sh</span>. It renders each clip at the chosen format size with the same keyframes and transitions, then joins them.</p>
             </div>
           </div>
         </div>
@@ -330,7 +332,6 @@
           <div class="ph"><b>Companion app</b></div>
           <div class="pb" id="hoTargets" style="display:flex;flex-direction:column;gap:8px"></div>
         </div>
-        <p class="hint" style="padding:0 6px">Reel Bin does the fast part: marking, tagging, framing. The companion app does the timeline, effects and export. Each target gets the same marks; only the package differs.</p>
       </div>
 
       <div class="col">
@@ -339,10 +340,8 @@
           <div class="pb" style="display:flex;flex-direction:column;gap:12px">
             <div class="ho-goal"><small>You're done when</small><b id="hoGoal"></b></div>
             <div class="ho-meter" id="hoMeter" aria-hidden="true"></div>
-            <p class="hint ho-time">About 5 minutes. Nothing to install. You test with one clip first, then send everything.</p>
             <div id="hoSteps" style="display:flex;flex-direction:column;gap:8px"></div>
             <div class="ho-help" id="hoHelp" hidden></div>
-            <p class="hint">First version of this route. The file is checked for structure here, but it has not been through your Resolve yet. If something looks different from what a step says, that is the thing to tell me.</p>
           </div>
         </div>
         <div class="gp" id="hoSettingsCard">
@@ -350,7 +349,6 @@
           <div class="pb" style="display:flex;flex-direction:column;gap:12px">
             <div data-for="marks" style="display:flex;flex-direction:column;gap:10px" hidden>
               <p>Downloads <span class="mono">highlight_marks.json</span> (marks, rosters and tag libraries, the same file the ffmpeg/Premiere pipeline reads) and <span class="mono">highlight_marks.csv</span>.</p>
-              <p class="hint">Use this for any tool without a bridge, or to hand marks to Claude for a batch render.</p>
             </div>
             <div data-for="planned" hidden><p id="hoPlannedText"></p></div>
           </div>
@@ -369,17 +367,15 @@
           <summary><b>Advanced: build everything inside Resolve with the helper app</b><span class="chip k-orange" id="hoBridgeChip">Experimental</span></summary>
           <div class="pb" style="display:flex;flex-direction:column;gap:12px">
             <div class="ho-warn"><b>Check this before you install anything.</b> In Resolve, open the <b>Workspace</b> menu. If you do not see <b>Scripts</b> there, this route cannot work on your copy of Resolve (Blackmagic moved outside scripting to the paid Studio edition in version 21.1). Use the timeline file above instead.</div>
-            <p class="hint">What it does: a small Mac helper receives the job, opens Resolve and starts a script that builds the timelines, the look, the framing and the render queue. Set it up once.</p>
             <div id="hoBridgeSteps" style="display:flex;flex-direction:column;gap:8px"></div>
             <div data-for="resolve" style="display:flex;flex-direction:column;gap:12px">
               <div><label class="mini" for="rsProject">Resolve project name</label><input class="inp" id="rsProject" style="width:100%"></div>
-              <div><label class="mini" for="rsFolder">Source clips folder on your Mac</label><input class="inp" id="rsFolder" style="width:100%" placeholder="/Volumes/DeepBag/Sports Video Archive/CySprings Men - Scrimmage 11-07"><p class="hint">Finder: right-click the folder, hold Option, choose “Copy … as Pathname”, paste here. Subfolders are searched too.</p></div>
+              <div><label class="mini" for="rsFolder">Source clips folder on your Mac</label><input class="inp" id="rsFolder" style="width:100%" placeholder="/Volumes/DeepBag/Sports Video Archive/CySprings Men - Scrimmage 11-07"></div>
               <div class="grid2">
                 <div><label class="mini" for="rsLut">Look (.cube LUT) on your Mac</label><input class="inp" id="rsLut" style="width:100%"></div>
                 <div><label class="mini" for="rsMix">Look mix <span class="mono" id="rsMixRead">50%</span></label><input type="range" id="rsMix" min="0" max="1" step="0.05" value="0.5" style="width:100%"></div>
               </div>
-              <div><label class="mini">Formats (one set of player timelines each)</label><div class="chips" id="rsFormats"></div>
-                <p class="hint">Formats narrower than the clip are framed by your Vertical Maker keyframes, or by each mark's Zoom tag.</p></div>
+              <div><label class="mini">Formats (one set of player timelines each)</label><div class="chips" id="rsFormats"></div></div>
               <div class="grid2">
                 <div><label class="mini" for="rsSize">Resolution</label><select class="select" id="rsSize" style="width:100%"><option value="hd">HD (1080 short side)</option><option value="4k">4K / UHD (2160 short side)</option></select></div>
                 <div><label class="mini" for="rsCodec">Codec</label><select class="select" id="rsCodec" style="width:100%"><option value="h264">H.264 (.mp4): posting, smallest</option><option value="h265">H.265 / HEVC (.mp4): smaller, sharper</option><option value="prores">ProRes 422 HQ (.mov): master</option></select></div>
@@ -395,7 +391,6 @@
               <span class="hint" id="resolveSummary"></span>
               <button class="btn" id="rsGoResolve" style="height:44px">Send with the helper app</button>
               <a class="btn ghost" id="rsOpen" href="reelbin://open" hidden>Open Resolve again</a>
-              <p class="hint">The job file holds marks, players, look, framing and file settings. Nothing uploads.</p>
             </div>
           </div>
         </details>
@@ -419,6 +414,7 @@
 <script src="js/shell.js"></script>
 <script src="js/marker.js"></script>
 <script src="js/vertical.js"></script>
+<script src="js/ui.js"></script>
 <script src="js/fcpxml.js"></script>
 <script src="js/handoff.js"></script>
 <script src="js/tm/pricing.js"></script>
