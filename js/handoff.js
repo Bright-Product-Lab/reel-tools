@@ -162,6 +162,10 @@
     if(!allMarks().length){ RBS.toast('There are no marks to send yet.', 'orange', {fix: {label: 'Go to Mark', fn: () => RBS.go('marker')}}); return false; }
     if(!cfg.folder.startsWith('/')){ RBS.toast('Reel Bin does not know where your footage is yet.', 'orange', {fix: {label: 'Go to step 1', fn: () => { guide.step = 0; saveGuide(); renderGuide(); }}}); return false; }
     saveCfg();
+    const PJ = RBS.project && RBS.project.get(), miss = (PJ && PJ.missing) || [];
+    if(miss.length){
+      RBS.toast(`${miss.length} clip${miss.length === 1 ? ' was' : 's were'} not found in your footage folder, so Resolve will show ${miss.length === 1 ? 'it' : 'them'} offline: ${miss.slice(0, 3).join(', ')}${miss.length > 3 ? '…' : ''}`, 'orange', {steps: ['Open Project and pick the folder that holds these files (subfolders are searched).', 'Press Send again. The timeline file is still saved now; Resolve can relink offline clips with right-click › Relink Selected Clips.'], fix: {label: 'Open Project', fn: () => RBS.project.open()}});
+    }
     const r = RBS.fcpxml.build(fcpxmlInput(test));
     RBS.saveFile(test ? 'Reel Bin Test.fcpxml' : `Reel Bin ${stamp()}.fcpxml`, r.xml, 'application/xml');
     lastBuild = r;

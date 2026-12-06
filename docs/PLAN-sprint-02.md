@@ -1,5 +1,5 @@
 # Plan: footage-to-delivery fixes (branch tapeman-sprint-01)
-Status: items 1, 2, 3 approved 2026-12-06 and built locally (committed, NOT pushed). Items 4-8 not approved. Date: 2026-12-06.
+Status: items 1-9 approved 2026-12-06. Built locally and committed (NOT pushed): 1, 2, 3, 4 (path warning; real Resolve test is spike B), 5 (manual-open step already in guide; spike C remains), 6, 7 (process doc: Back up / Restore), 9. Item 8 (screen cleanup) not started. Date: 2026-12-06.
 Goal (done means): from a game's footage, marks become named clip files per player, in a folder you know, and those clips open in Resolve (or go to the cropper) without hunting for files.
 
 ## Release workflow (from now on)
