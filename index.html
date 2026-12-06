@@ -328,13 +328,6 @@
   <section class="view" id="view-handoff" aria-label="Hand-off">
     <div class="ho">
       <div class="col">
-        <div class="gp">
-          <div class="ph"><b>Companion app</b></div>
-          <div class="pb" id="hoTargets" style="display:flex;flex-direction:column;gap:8px"></div>
-        </div>
-      </div>
-
-      <div class="col">
         <div class="gp" id="hoGuide" data-for="resolve">
           <div class="ph"><b>Send to DaVinci Resolve</b><span class="sp"></span><span class="chip k-grey" id="hoProg">Step 1 of 6</span></div>
           <div class="pb" style="display:flex;flex-direction:column;gap:12px">
@@ -342,6 +335,7 @@
             <div class="ho-meter" id="hoMeter" aria-hidden="true"></div>
             <div id="hoSteps" style="display:flex;flex-direction:column;gap:8px"></div>
             <div class="ho-help" id="hoHelp" hidden></div>
+            <button class="btn sm ghost" id="hoMarksFile" style="align-self:flex-start">Just need the marks? Download JSON + CSV</button>
           </div>
         </div>
         <div class="gp" id="hoSettingsCard">

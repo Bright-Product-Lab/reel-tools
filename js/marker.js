@@ -50,7 +50,8 @@
       teams = [{id: uid(), name: 'My team', school: '', opponent: '', gameDate: '', sport: 'basketball',
         home: DEFAULT_HOME, away: DEFAULT_AWAY, players: [{name: 'My son', number: ''}]}];
     }
-    activeTeamId = teams[0].id;
+    const lastTeam = RBS.get('rbs_active_team', null);
+    activeTeamId = (teams.find(t => t.id === lastTeam) || teams[0]).id;
     const p = RBS.get(RBS.KEY.plays, null);
     if(p){ Object.keys(PLAY_SEEDS).forEach(s => { playLibrary[s] = mergeUnique(PLAY_SEEDS[s], p[s] || []); }); }
     let dirs = RBS.get(RBS.KEY.dirs, []) || [];
@@ -65,7 +66,7 @@
         segments: [], jerseyFlags: {}, marks: s.marks, capturedAt: s.capturedAt || null});
     });
   }
-  function saveTeams(){ RBS.set(RBS.KEY.teams, teams); RBS.markSaved(); updateTop(); }
+  function saveTeams(){ RBS.set(RBS.KEY.teams, teams); RBS.set('rbs_active_team', activeTeamId); RBS.markSaved(); updateTop(); }
   function saveLibraries(){ RBS.set(RBS.KEY.plays, playLibrary); RBS.set(RBS.KEY.dirs, directionLibrary); RBS.markSaved(); }
   function saveMarks(){
     const out = {};
@@ -104,7 +105,7 @@
     $('awayColorInput').value = t.away || DEFAULT_AWAY;
     updateTop();
   }
-  $('teamSelect').addEventListener('change', e => { activeTeamId = e.target.value; selectedPlayers = new Set(); renderTeamFields(); renderRoster(); renderPlayChips(); renderMarks(); publish(); });
+  $('teamSelect').addEventListener('change', e => { activeTeamId = e.target.value; RBS.set('rbs_active_team', activeTeamId); selectedPlayers = new Set(); renderTeamFields(); renderRoster(); renderPlayChips(); renderMarks(); publish(); });
   $('addTeamBtn').addEventListener('click', () => {
     const t = {id: uid(), name: 'Team ' + (teams.length + 1), school: '', opponent: '', gameDate: '', sport: 'basketball', home: DEFAULT_HOME, away: DEFAULT_AWAY, players: [{name: 'Player 1', number: ''}]};
     teams.push(t); activeTeamId = t.id; saveTeams(); renderTeamSelect(); renderTeamFields(); renderRoster();

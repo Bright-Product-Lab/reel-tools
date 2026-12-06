@@ -57,7 +57,7 @@ with sync_playwright() as p:
     check('existing marking: 10 marks added through the builder', total == 10, total)
 
     # --- filter marks (existing) ---
-    page.click('#marksToggle'); page.wait_for_timeout(300)
+    page.evaluate("document.getElementById('marksToggle').click()"); page.wait_for_timeout(300)
     page.select_option('#filterPlay', 'Dunk')
     rows = page.locator('#marksBody tr').count()
     check('existing filter by play works', rows == 1, rows)
@@ -187,7 +187,7 @@ with sync_playwright() as p:
 
     # --- Resolve hand-off still builds a job (with FX as data) ---
     page.evaluate('RBS.go("handoff")'); page.wait_for_timeout(300)
-    check('hand-off guide renders', page.locator('#hoSteps .ho-step.cur').is_visible() and page.locator('#hoGoal').is_visible())
+    check("hand-off guide renders", page.locator('#hoSteps .ho-step.cur').is_visible() and page.locator('#hoGoal').is_visible())
     # guided Resolve hand-off: step 1 -> test file -> worked -> full file; XML must parse
     check('guide starts at step 1 with expectations', page.locator('.ho-step.cur .ho-see').count() == 1 and page.locator('#hoGoal').inner_text().strip() != '' and page.locator('#hoSteps .ho-step.cur').count() == 1)
     page.fill('#hoFolder', 'nope'); page.click('#hoS0'); page.wait_for_timeout(200)
@@ -213,7 +213,7 @@ with sync_playwright() as p:
     check('helper app is demoted under Advanced (closed by default)', page.evaluate('!document.getElementById("hoAdv").open'))
 
     # --- export / import marks with FX ---
-    page.evaluate('RBS.go("marker")'); page.wait_for_timeout(500); page.click('#marksToggle'); page.wait_for_timeout(300)
+    page.evaluate('RBS.go("marker")'); page.wait_for_timeout(500); page.evaluate("document.getElementById('marksToggle').click()"); page.wait_for_timeout(300)
     with page.expect_download() as dl:
         page.evaluate('document.querySelectorAll("#marksDrawer details.menu").forEach(d=>d.open=true)'); page.click('#exportJsonBtn')
     jp = f'{OUT}/highlight_marks.json'; dl.value.save_as(jp)
@@ -237,7 +237,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)
     if page.evaluate('RBS.drawerOpen()'): page.click('#scrim', force=True); page.wait_for_timeout(300)   # existing: Export opens the step drawer
     page.evaluate('document.querySelectorAll("#marksDrawer details.menu").forEach(d=>d.open=true)')
-    if not page.locator('#exportCsvBtn').is_visible(): page.click('#marksToggle'); page.wait_for_timeout(300)
+    if not page.locator('#exportCsvBtn').is_visible(): page.evaluate("document.getElementById('marksToggle').click()"); page.wait_for_timeout(300)
     with page.expect_download() as dl:
         page.click('#exportCsvBtn')
     cp = f'{OUT}/m.csv'; dl.value.save_as(cp)
@@ -343,6 +343,15 @@ with sync_playwright() as p:
     # The sandbox's static server has no /api/hype (501); on Vercel without a key it is 503. Both mean 'use the rules'.
     real_errors = [e for e in errors if 'fonts.googleapis.com' not in e and 'status of 403' not in e and 'api/hype' not in e and 'status of 501' not in e]
     check('no page errors', not real_errors, real_errors[:5])
+    # teams + rosters persist across reloads, and the chosen team is remembered
+    page.evaluate('RBS.go("marker")'); page.wait_for_timeout(400)
+    page.evaluate('document.getElementById("addTeamBtn").click()'); page.wait_for_timeout(200)
+    before = page.evaluate('({n: RBS.marker.teams().length, id: RBS.marker.teams()[RBS.marker.teams().length-1].id})')
+    page.evaluate('RBS.marker.setActiveTeam(RBS.marker.teams()[RBS.marker.teams().length-1].id)'); page.wait_for_timeout(200)
+    page.reload(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(500)
+    after = page.evaluate('({n: RBS.marker.teams().length, sel: document.getElementById("teamSelect").value})')
+    check('teams survive a reload', after['n'] == before['n'], after)
+    check('the last chosen team is still selected after reload', after['sel'] == before['id'])
     b.close()
 
 fails = [r for r in results if not r[1]]

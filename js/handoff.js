@@ -116,7 +116,7 @@
   const bridgeReady = () => bridge.downloaded && bridge.installed && bridge.access && bridge.tested;
 
   function renderTargets(){
-    const el = $('hoTargets'); el.innerHTML = '';
+    const el = $('hoTargets'); if(!el) return; el.innerHTML = '';
     TARGETS.filter(t => t.live).forEach(t => {
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'tgt' + (t.id === target ? ' on' : '') + (t.live ? '' : ' planned');
@@ -133,7 +133,7 @@
       {k: 'access', t: 'Allow Accessibility', d: 'System Settings › Privacy & Security › Accessibility › add Reel Bin Bridge and switch it on. This is what lets the import start by itself in free Resolve.', a: '<button class="btn sm ghost" data-mark="access">Done</button>'},
       {k: 'tested', t: 'Test the connection', d: 'You should see a “Reel Bin Bridge is connected” notice. No notice after 10 seconds: check Accessibility is switched on, then press Test again.', a: '<a class="btn sm teal" href="reelbin://ping" id="hoPing">Test</a><button class="btn sm ghost" data-mark="tested">I saw it</button>'}
     ];
-    $('hoBridgeSteps').innerHTML = steps.map((s, i) => `<div class="bstep${bridge[s.k] ? ' done' : ''}"><span class="bn">${bridge[s.k] ? '✓' : i + 1}</span>
+    $('hoBridgeSteps').innerHTML = steps.map((s, i) => `<div class="bstep${bridge[s.k] ? ' done' : ''}"><span class="bn">${i + 1}</span>
       <span class="bt"><b>${s.t}</b><small>${s.d}</small><span class="ba">${s.a}${bridge[s.k] ? `<button class="btn sm ghost" data-unmark="${s.k}">Undo</button>` : ''}</span></span></div>`).join('');
     $('hoBridgeSteps').querySelectorAll('[data-mark]').forEach(el => el.addEventListener('click', () => { bridge[el.dataset.mark] = true; RBS.set(BKEY, bridge); setTimeout(renderAll, el.tagName === 'A' ? 300 : 0); }));
     $('hoBridgeSteps').querySelectorAll('[data-unmark]').forEach(el => el.addEventListener('click', () => { bridge[el.dataset.unmark] = false; RBS.set(BKEY, bridge); renderAll(); }));
@@ -219,9 +219,10 @@
     on('hoBack', () => go(-1));
     on('hoS0', () => { readHoFields(); if(!cfg.folder.startsWith('/')){ RBS.toast('That is not a folder path. It must start with a slash.', 'orange', {steps: ['In Finder, right-click your footage folder.', 'Hold Option and choose “Copy … as Pathname”.', 'Paste it into the box.']}); $('hoFolder').focus(); return; } saveCfg(); go(1); });
     on('hoS1', () => { if(saveTimeline(true)) go(1); });
-    on('hoS3', () => { if(saveTimeline(false)){ RBS.emit('step-done', {step: 'handoff', next: null}); go(1); } });
+    on('hoS3', () => { if(saveTimeline(false)) go(1); });
     on('hoWorked', () => go(1));
-    on('hoWorked2', () => go(1));
+    on('hoWorked2', () => { RBS.emit('step-done', {step: 'handoff', next: null}); go(1); });
+    on('hoMarksFile', () => { if(!allMarks().length){ RBS.toast('There are no marks to download yet.', 'orange', {fix: {label: 'Go to Mark', fn: () => RBS.go('marker')}}); return; } $('exportJsonBtn').click(); setTimeout(() => $('exportCsvBtn').click(), 300); });
     on('hoRestart', () => { guide.step = 0; guide.failed = ''; saveGuide(); renderGuide(); });
     on('hoFailed', () => { guide.failed = 'start'; saveGuide(); renderHelp(); });
     ['hoFolder', 'hoExt', 'hoFps'].forEach(id => { const el = $(id); if(el) el.addEventListener('change', readHoFields); });
@@ -251,7 +252,8 @@
   }
 
   function renderAll(){
-    const t = TARGETS.find(x => x.id === target) || TARGETS[0];
+    target = 'resolve';
+    const t = TARGETS[0];
     renderTargets(); renderBridge();
     document.querySelectorAll('#view-handoff [data-for]').forEach(el => { el.hidden = !(el.dataset.for === t.id || (el.dataset.for === 'planned' && !t.live)); });
     $('hoPlannedText').textContent = t.plan || '';

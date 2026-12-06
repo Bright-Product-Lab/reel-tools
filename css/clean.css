@@ -51,3 +51,5 @@
 .btn.lime{background:var(--ok);border-color:var(--ok);color:#0b1407}
 .btn.lime:hover{filter:brightness(1.08)}
 .btn.lime:disabled{background:#2a2d34;border-color:#2a2d34;color:#7c818a}
+.bstep.done .bn{background:var(--ok);color:#0b1407;border-color:var(--ok)}
+.rail .it .dd{background:var(--ok)}

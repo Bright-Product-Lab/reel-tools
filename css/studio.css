@@ -363,7 +363,7 @@ pre.cmd{margin:0;max-height:180px;overflow:auto;background:rgba(0,0,0,.35);borde
 a.btn{text-decoration:none;color:inherit}
 
 /* hand-off */
-.ho{display:grid;grid-template-columns:280px minmax(0,1fr) 340px;gap:16px;align-items:start}
+.ho{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 @media (max-width:1320px){.ho{grid-template-columns:260px minmax(0,1fr)}.ho>.col:last-child{grid-column:1 / -1}}
 @media (max-width:900px){.ho{grid-template-columns:1fr}}
 .tgt{display:flex;gap:12px;align-items:center;width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03);text-align:left;cursor:pointer;transition:transform .25s var(--spring),border-color .2s,background .2s}
