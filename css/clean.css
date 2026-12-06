@@ -69,3 +69,7 @@
 .pj-row.done .pj-n{background:var(--ok);border-color:var(--ok);color:#0b1407}
 .pj-b{display:flex;flex-direction:column;gap:8px;flex:1;align-items:flex-start}.pj-b .inp{align-self:stretch}
 .pj-ok{color:var(--ok);font-size:14px}.pj-warn{color:var(--warn);font-size:13px}.pj-hint-line{font-size:12px;color:var(--ink-3,#8a8f98)}
+.cd-tbl{width:100%;border-collapse:collapse;font-size:13px;margin:0 0 6px}
+.cd-tbl th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3,#8a8f98);padding:4px 6px}
+.cd-tbl td{padding:6px;border-top:1px solid var(--line,#2a2d34)}.cd-tbl em{font-style:normal;color:var(--ink-3,#8a8f98);font-size:12px;margin-left:4px}
+.cd-tbl tr.ok td:last-child{color:var(--ok);font-weight:700}.cd-tbl tr.warn td:last-child{color:var(--warn);font-weight:700}.cd-tbl tr.bad td{color:var(--bad)}

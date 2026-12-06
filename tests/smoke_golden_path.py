@@ -356,8 +356,10 @@ with sync_playwright() as p:
       window.showDirectoryPicker = async (o) => (o.id === 'reelbin-footage') ? mk(window.__footage, 'Footage') : mk(window.__parent, 'Projects');
     })()""")
     check('Mark task bar offers Save clips and Send to cropper', page.locator('#tbGo').inner_text().startswith('Save clips') and page.locator('#tbGo2').inner_text().startswith('Send marks to cropper'))
-    page.evaluate("document.getElementById('tbGo').click()"); page.wait_for_timeout(300)
-    check('without a project the dialog asks to set it up first', page.locator('#cdGo').inner_text() == 'Set up project first')
+    page.evaluate("document.getElementById('tbGo').click()")
+    page.wait_for_function("document.getElementById('cdGo') && !document.getElementById('cdGo').disabled", timeout=60000)
+    check('file check table lists the source clips', page.locator('#cdCheck table').count() == 1)
+    check('without a project the dialog asks to set it up first', page.locator('#cdGo').inner_text().startswith('Set up project first'))
     page.click('#cdGo'); page.wait_for_timeout(300)
     check('project dialog opens with name, folder and footage rows', page.locator('#projDlg .pj-row').count() >= 3 and page.locator('#pjName').input_value() != '')
     check('Save project is disabled until the folder exists', page.locator('#pjDone').is_disabled())

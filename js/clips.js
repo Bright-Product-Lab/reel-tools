@@ -10,6 +10,74 @@
   const pickMime = () => window.MediaRecorder ? (MIMES.find(m => MediaRecorder.isTypeSupported(m)) || '') : '';
   let cancelled = false, running = false;
 
+
+  // ---------- file check: frame rate and audio ----------
+  // Known cameras (from Rodney's footage notes). Anything else just reports what it finds.
+  const RULES = [{re: /^MVI_/i, cam: 'Canon', fps: 29.97, audio: false}, {re: /^A011/i, cam: 'Panasonic', fps: 59.94, audio: true}];
+  const expectedFor = name => RULES.find(r => r.re.test(name)) || null;
+  const STD = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60];
+  const snap = f => { if(!f) return null; const n = STD.reduce((b, x) => Math.abs(x - f) < Math.abs(b - f) ? x : b, STD[0]); return Math.abs(n - f) / n < 0.03 ? n : Math.round(f * 100) / 100; };
+  const fpsLabel = f => f == null ? 'unknown' : (Number.isInteger(f) ? f : f) + ' fps';
+  // Plays the first moment of a file and measures the real frame spacing and whether audio is decoded.
+  function probe(src){
+    return new Promise(resolve => {
+      const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = src;
+      const times = []; let t0 = 0, end = false;
+      const finish = () => {
+        if(end) return; end = true;
+        const d = []; for(let i = 1; i < times.length; i++){ const x = times[i] - times[i - 1]; if(x > 0) d.push(x); }
+        d.sort((a, b) => a - b);
+        const med = d.length ? d[Math.floor(d.length / 2)] : 0;
+        const audio = (v.webkitAudioDecodedByteCount || 0) > 0 ? true : (typeof v.mozHasAudio === 'boolean' ? v.mozHasAudio : ((v.webkitAudioDecodedByteCount === 0 && v.currentTime > 0.5) ? false : null));
+        const dur = v.duration;
+        try { v.pause(); } catch(e){} v.removeAttribute('src'); v.load();
+        resolve({fps: med ? snap(1 / med) : null, audio, duration: isFinite(dur) ? dur : null});
+      };
+      v.addEventListener('error', () => { end = true; resolve({fps: null, audio: null, duration: null, error: true}); });
+      v.addEventListener('loadeddata', () => {
+        t0 = performance.now();
+        if(v.requestVideoFrameCallback){
+          const cb = (now, meta) => { times.push(meta.mediaTime); if(times.length >= 30 || performance.now() - t0 > 1500) finish(); else v.requestVideoFrameCallback(cb); };
+          v.requestVideoFrameCallback(cb);
+        }
+        v.play().then(() => setTimeout(finish, 1800)).catch(finish);
+      }, {once: true});
+      setTimeout(finish, 6000);
+    });
+  }
+  function sourcesWithMarks(){
+    return (RBS.marker ? RBS.marker.clips() : []).filter(c => c.marks.some(m => m.end > m.start));
+  }
+  // Compare what was found with what the camera should give. Returns {ok, notes[]}
+  function judge(name, p){
+    const e = expectedFor(name), notes = [];
+    if(p.error) notes.push('could not be read in this browser');
+    if(e && p.fps && Math.abs(p.fps - e.fps) / e.fps > 0.02) notes.push(`frame rate ${fpsLabel(p.fps)}, expected ${e.fps}`);
+    if(e && p.audio === false && e.audio) notes.push('no audio found, expected audio');
+    if(e && p.audio === true && !e.audio) notes.push('has audio, expected none');
+    if(!p.error && p.fps == null) notes.push('frame rate could not be measured');
+    return {ok: !notes.length, notes};
+  }
+  async function checkFiles(onRow){
+    const out = [];
+    for(const c of sourcesWithMarks()){
+      if(!c.file && !c.url){ out.push({name: c.name, missing: true, ok: false, notes: ['not loaded: drag the video in again']}); onRow(out); continue; }
+      const src = c.file ? URL.createObjectURL(c.file) : c.url;
+      const p = await probe(src); if(c.file) URL.revokeObjectURL(src);
+      c.probe = p; const j = judge(c.name, p);
+      out.push({name: c.name, p, e: expectedFor(c.name), ok: j.ok, notes: j.notes}); onRow(out);
+    }
+    return out;
+  }
+  const fmtAudio = a => a === true ? 'audio' : a === false ? 'no audio' : 'audio unknown';
+  function tableHtml(rows, pending){
+    return `<table class="cd-tbl"><thead><tr><th>Clip</th><th>Frame rate</th><th>Audio</th><th></th></tr></thead><tbody>${rows.map(r => {
+      if(r.missing) return `<tr class="bad"><td>${esc(r.name)}</td><td colspan="2">not loaded</td><td>Drag the video in again</td></tr>`;
+      const e = r.e;
+      return `<tr class="${r.ok ? 'ok' : 'warn'}"><td>${esc(r.name)}</td><td>${fpsLabel(r.p.fps)}${e ? ` <em>expected ${e.fps}</em>` : ''}</td><td>${fmtAudio(r.p.audio)}${e ? ` <em>expected ${e.audio ? 'yes' : 'none'}</em>` : ''}</td><td>${r.ok ? '✓' : '!'}</td></tr>`;
+    }).join('')}${pending ? '<tr><td colspan="4"><em>Checking…</em></td></tr>' : ''}</tbody></table>`;
+  }
+
   // Plan: one entry per mark. Folders are the tagged players (or the category when nobody is tagged).
   function plan(){
     const out = [];
@@ -80,7 +148,16 @@
       <li>No look, text or effects are added. Your original footage is not touched.</li></ul>
       ${canDir ? (pjReady ? `<p class="cd-sub">Saves into ${esc(PJ.parentName)} › ${esc(PJ.rootName)} › Clips</p>` : '<p class="cd-sub">No project folder yet. It takes a minute and also stores where your footage is.</p>') : ''}
       ${mime.includes('webm') ? '<div class="notice warn" style="margin:0 0 12px"><span class="nd"></span><div class="nb"><b>This browser saves WebM, which Resolve may not open. Use Chrome for MP4.</b></div></div>' : ''}
-      <button class="btn lime cd-go" id="cdGo">${canDir ? (pjReady ? 'Save clips' : 'Set up project first') : 'Save clips to Downloads'}</button>`;
+      <div id="cdCheck"></div>
+      <button class="btn lime cd-go" id="cdGo" disabled>Checking files…</button>`;
+    const label = () => canDir ? (pjReady ? 'Save clips' : 'Set up project first') : 'Save clips to Downloads';
+    let checked = false;
+    checkFiles(rows => { if($('cdCheck')) $('cdCheck').innerHTML = tableHtml(rows, true); }).then(rows => {
+      if(!$('cdCheck')) return; checked = true;
+      const bad = rows.filter(r => !r.ok);
+      $('cdCheck').innerHTML = tableHtml(rows, false) + (bad.length ? `<div class="notice warn" style="margin:10px 0 0"><span class="nd"></span><div class="nb"><b>${bad.length} of ${rows.length} source file${rows.length === 1 ? '' : 's'} differ from what the camera should give.</b><ol>${bad.slice(0, 4).map(r => `<li>${esc(r.name)}: ${esc(r.notes.join('; '))}</li>`).join('')}</ol></div></div>` : '');
+      $('cdGo').disabled = false; $('cdGo').textContent = bad.length ? label() + ' anyway' : label();
+    });
     $('cdGo').onclick = () => { if(canDir && !pjReady){ box.hidden = true; RBS.project.open(() => { box.hidden = false; showIntro(); }); } else start(p, canDir); };
   }
 
@@ -91,7 +168,7 @@
       if(!root){ RBS.toast('Reel Bin cannot open the Clips folder.', 'orange', {steps: ['Click Allow when the browser asks to edit the folder.', 'Still blocked: open Project and choose the folder again.'], fix: {label: 'Open Project', fn: () => { box.hidden = true; RBS.project.open(() => { box.hidden = false; showIntro(); }); }}}); return; }
     }
     cancelled = false; running = true;
-    let saved = 0, failed = [], total = counts(p).files, fileNo = 0;
+    let saved = 0, failed = [], checks = [], total = counts(p).files, fileNo = 0;
     const bar = () => `<div class="ho-meter" style="margin:10px 0"><i class="on" style="flex:${saved}"></i><i style="flex:${Math.max(0.0001, total - saved)}"></i></div>`;
     for(let i = 0; i < p.length && !cancelled; i++){
       const it = p[i];
@@ -102,6 +179,13 @@
         if(cancelled) break;
         if(!blob || blob.size < 2000) throw new Error('Empty clip');
         const ext = blob.type.includes('mp4') ? 'mp4' : 'webm', name = it.base + '.' + ext;
+        try {
+          const u = URL.createObjectURL(blob), op = await probe(u); URL.revokeObjectURL(u);
+          const sp = it.c.probe || {}, issues = [];
+          if(sp.audio === true && op.audio === false) issues.push('audio missing in the clip');
+          if(sp.fps && op.fps && op.fps < sp.fps * 0.9) issues.push(`frame rate dropped to ${fpsLabel(op.fps)} from ${fpsLabel(sp.fps)}`);
+          if(issues.length) checks.push({base: it.base, why: issues.join('; ')});
+        } catch(e){}
         for(const f of it.folders){
           if(root){ await writeTo(await dirFor(root, f), name, blob); }
           else { await RBS.saveFile(f + '_' + name, blob, blob.type); await new Promise(r => setTimeout(r, 250)); }
@@ -113,6 +197,7 @@
     const stopped = cancelled;
     body().innerHTML = `<p class="cd-big">${stopped ? 'Stopped.' : 'Done.'} ${saved} of ${total} clip file${total === 1 ? '' : 's'} saved${root ? ` in ${esc(RBS.project.get().rootName)} › Clips` : ' to Downloads'}.</p>
       ${root ? '<ul class="cd-list"><li>One folder per player, named for the player.</li><li>File names: player, clip, start time.</li></ul>' : ''}
+      ${checks.length ? `<div class="notice warn" style="margin:0 0 12px"><span class="nd"></span><div class="nb"><b>${checks.length} clip${checks.length === 1 ? '' : 's'} saved but do not match the source.</b><ol>${checks.slice(0, 5).map(f => `<li>${esc(f.base)}: ${esc(f.why)}</li>`).join('')}</ol></div></div>` : (saved ? '<p class="cd-sub">Every saved clip kept its source frame rate and audio.</p>' : '')}
       ${failed.length ? `<div class="notice err" style="margin:0 0 12px"><span class="nd"></span><div class="nb"><b>${failed.length} could not be cut.</b><ol>${failed.slice(0, 5).map(f => `<li>${esc(f.base)}: ${esc(f.why)}</li>`).join('')}</ol></div></div>` : ''}
       <div class="ho-ans"><button class="btn lime" id="cdSend">Next: Send to Resolve ›</button><button class="btn ghost" id="cdAgain">${failed.length || stopped ? 'Try again' : 'Close'}</button></div>`;
     $('cdSend').onclick = () => { close(); RBS.go('handoff'); };
@@ -122,5 +207,5 @@
 
   function open(){ box.hidden = false; showIntro(); }
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && !box.hidden && !running) close(); });
-  RBS.clips = {open, plan, counts, safe, mmss};
+  RBS.clips = {open, plan, counts, safe, mmss, probe, judge, expectedFor};
 })();

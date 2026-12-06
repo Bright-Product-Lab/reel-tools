@@ -4,6 +4,7 @@
 Pre-release. Tested with synthetic clips in a browser; not yet through real Resolve.
 
 ### Added
+- **File check before cutting clips.** The Save clips dialog now plays each source file briefly and shows measured frame rate and audio next to what the camera should give (Canon `MVI_` = 29.97 fps, no audio; Panasonic `A011` = 59.94 fps, with audio). Mismatches show a gold warning and the button reads "Save clips anyway". After each clip is cut it is checked again; the summary lists any clip that lost audio or dropped frame rate.
 - Project: name it, create the project folder with an empty Clips folder up front, pick the footage folder (stays where it is; clips are found in subfolders). Full path is asked once, only for Resolve.
 - Save clips from marks: each mark becomes its own MP4, one copy in each tagged player's folder under Clips, cut in this browser from the files on your Mac (real time). Mark now ends with "Save clips from marks" or "Send marks to cropper".
 - Guided "Send to DaVinci Resolve" checklist: test with one clip first, then the full timeline file (FCPXML 1.9, File > Import > Timeline). Each step says what you will see; "It didn't work" gives numbered fixes.
@@ -25,3 +26,5 @@ Pre-release. Tested with synthetic clips in a browser; not yet through real Reso
 - Resolve project does not open by itself on free Resolve: manual open, one clear step (planned).
 - Teams and rosters are stored per browser address; use Data > Back up / Restore to move them.
 - Phone does not show the task bar.
+
+- Known issue: frame rate is measured from about 1.5 s of playback, so it is reliable for standard rates only; unknown camera prefixes are reported but not judged. Audio detection depends on the browser; "audio unknown" is possible. Not yet tried on real XA20, Canon or Panasonic files.
