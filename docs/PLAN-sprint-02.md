@@ -37,3 +37,10 @@ No push, tag or release happens without step 4.
 3. Should Source be moved/copied into the project, or just linked in place (footage is large)?
 4. Item 5: if Scripts is missing in free Resolve, accept manual open of the project?
 5. Item 7: use one fixed link for testing, or build a team export you carry over?
+
+## Item 9 (proposed, not approved): Canon slow-mo speed per file
+- Rodney's answer: Canon `MVI_` files report 59.94 fps and play at half speed. Earlier note (29.97 fps) is superseded; file check rule for `MVI_` changes to 59.94, no audio.
+- File check flags each `MVI_` file as "slow-mo" and shows a speed picker per file: Slow-mo (1x), Normal (2x), Custom.
+- Clip cutting plays the source at the chosen rate while recording; file name carries the speed tag.
+- Test: ffmpeg-made 59.94 fps file stamped to play at half speed; check output duration is half and audio absent.
+- Risk: browser may not hold 59.94 fps at 2x on real Canon files; needs real-file test.
