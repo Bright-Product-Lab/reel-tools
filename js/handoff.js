@@ -7,7 +7,7 @@
 (function(){
   const $ = id => document.getElementById(id);
   const KEY = 'rbs_resolve_v1';
-  const DEF = {folder: '', out: '', lut: '/Volumes/DeepBag/Load Saver/Video/Ultra_Color_CandyMustache/02_Luts/Broadcast/Broadcast_01.cube', mix: 0.5, fps: '29.97', font: 'Oswald',
+  const DEF = {folder: '', ext: '.MP4', out: '', lut: '/Volumes/DeepBag/Load Saver/Video/Ultra_Color_CandyMustache/02_Luts/Broadcast/Broadcast_01.cube', mix: 0.5, fps: '29.97', font: 'Oswald',
     size: 'hd', codec: 'h264', formats: {'16:9': true, '9:16': false, '4:3': false, '1:1': false}, render: {queue: true, start: false},
     opts: {team: true, players: true, markers: true, lut: true, title: true}};
   const OPT_LABEL = {team: 'Team timeline', players: 'Player timelines', markers: 'Markers', lut: 'Look', title: 'Name bug'};
@@ -101,7 +101,7 @@
   // ---------- targets ----------
   // Each companion app is one entry. A new app = one more entry with its own settings panel and send().
   const TARGETS = [
-    {id: 'resolve', name: 'DaVinci Resolve', blurb: 'Timelines, markers, look, framing, renders', mark: 'DR', color: 'var(--orange)', live: true, bridge: true},
+    {id: 'resolve', name: 'DaVinci Resolve', blurb: 'Guided: timelines + markers, about 5 minutes', mark: 'DR', color: 'var(--orange)', live: true, bridge: true},
     {id: 'marks', name: 'Marks file', blurb: 'JSON + CSV for any tool or batch render', mark: '{ }', color: 'var(--teal)', live: true, bridge: false},
     {id: 'premiere', name: 'Adobe Premiere Pro', blurb: 'Planned: sequence via Premiere XML', mark: 'Pr', color: 'var(--fuchsia)', live: false,
       plan: 'Planned: a Premiere XML sequence per player with markers and in/out, imported through the same Bridge. Until then, use Marks file with the existing Premiere checklist.'},
@@ -120,7 +120,7 @@
     TARGETS.forEach(t => {
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'tgt' + (t.id === target ? ' on' : '') + (t.live ? '' : ' planned');
-      const chip = !t.live ? '<span class="chip k-grey">Planned</span>' : (t.bridge ? (bridgeReady() ? '<span class="chip k-lime">Ready</span>' : '<span class="chip k-orange">Needs Bridge</span>') : '<span class="chip k-lime">Ready</span>');
+      const chip = !t.live ? '<span class="chip k-grey">Planned</span>' : (t.bridge ? '<span class="chip k-lime">Timeline file</span>' : '<span class="chip k-lime">Ready</span>');
       b.innerHTML = `<span class="ti" style="background:${t.color}">${t.mark}</span><span class="tn"><b>${RBS.esc(t.name)}</b><small>${RBS.esc(t.blurb)}</small><span>${chip}</span></span>`;
       b.addEventListener('click', () => { target = t.id; RBS.set('rbs_handoff_target', target); renderAll(); });
       el.appendChild(b);
@@ -129,9 +129,9 @@
   function renderBridge(){
     const steps = [
       {k: 'downloaded', t: 'Download the Mac helper', d: 'reel-bin-resolve-bridge.zip', a: '<a class="btn sm teal" href="downloads/reel-bin-resolve-bridge.zip" download data-mark="downloaded">Download</a>'},
-      {k: 'installed', t: 'Run the installer', d: 'Unzip, then double-click “Install Reel Bin Bridge.command” (right-click › Open the first time).', a: '<button class="btn sm ghost" data-mark="installed">Done</button>'},
+      {k: 'installed', t: 'Run the installer', d: 'Unzip, then double-click “Install Reel Bin Bridge.command”. macOS will probably say it can’t be opened: go to System Settings › Privacy & Security, scroll down, click “Open Anyway”. This is normal for apps outside the App Store.', a: '<button class="btn sm ghost" data-mark="installed">Done: Terminal said “Helper installed”</button>'},
       {k: 'access', t: 'Allow Accessibility', d: 'System Settings › Privacy & Security › Accessibility › add Reel Bin Bridge and switch it on. This is what lets the import start by itself in free Resolve.', a: '<button class="btn sm ghost" data-mark="access">Done</button>'},
-      {k: 'tested', t: 'Test the connection', d: 'You should see a “Reel Bin Bridge is connected” notice.', a: '<a class="btn sm teal" href="reelbin://ping" id="hoPing">Test</a><button class="btn sm ghost" data-mark="tested">I saw it</button>'}
+      {k: 'tested', t: 'Test the connection', d: 'You should see a “Reel Bin Bridge is connected” notice. No notice after 10 seconds: check Accessibility is switched on, then press Test again.', a: '<a class="btn sm teal" href="reelbin://ping" id="hoPing">Test</a><button class="btn sm ghost" data-mark="tested">I saw it</button>'}
     ];
     $('hoBridgeSteps').innerHTML = steps.map((s, i) => `<div class="bstep${bridge[s.k] ? ' done' : ''}"><span class="bn">${bridge[s.k] ? '✓' : i + 1}</span>
       <span class="bt"><b>${s.t}</b><small>${s.d}</small><span class="ba">${s.a}${bridge[s.k] ? `<button class="btn sm ghost" data-unmark="${s.k}">Undo</button>` : ''}</span></span></div>`).join('');
@@ -142,18 +142,128 @@
     chip.className = 'chip ' + (n === 4 ? 'k-lime' : n ? 'k-orange' : 'k-grey');
     chip.textContent = n === 4 ? 'Ready' : n ? n + ' of 4 done' : 'Not set up';
   }
+  // ---------- guided timeline-file route (primary) ----------
+  const GKEY = 'rbs_guide_v1';
+  let guide = Object.assign({step: 0, done: {}, failed: ''}, RBS.get(GKEY, {}) || {});
+  const saveGuide = () => RBS.set(GKEY, guide);
+  const ghtml = (h) => h;
+  function clipInfo(){
+    const o = {};
+    (RBS.marker ? RBS.marker.clips() : []).forEach(c => { o[c.name] = {fps: c.fps || null, duration: c.duration || c.dur || 0, w: c.vw || 1920, h: c.vh || 1080, fileName: c.fileName || undefined}; });
+    return o;
+  }
+  function fcpxmlInput(test){
+    const list = allMarks().map(({c, m}) => ({clip: c.name, start: m.start, end: m.end, players: m.players || [], plays: m.plays || [], category: m.category || 'Team', notes: m.notes || []}));
+    return {project: test ? 'Reel Bin Test' : (cfg.project || defaultProject()), folder: cfg.folder, fps: cfg.fps, ext: cfg.ext || '.MP4', size: cfg.size, clips: clipInfo(), marks: list, limit: test ? 1 : 0};
+  }
+  const stamp = () => { const d = new Date(), p = x => String(x).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
+  function saveTimeline(test){
+    readFields();
+    if(!allMarks().length){ RBS.toast('Add some marks first', 'orange'); return false; }
+    if(!cfg.folder.startsWith('/')){ RBS.toast('Step 1 first: paste the folder path (it starts with /)', 'orange'); return false; }
+    saveCfg();
+    const r = RBS.fcpxml.build(fcpxmlInput(test));
+    RBS.saveFile(test ? 'Reel Bin Test.fcpxml' : `Reel Bin ${stamp()}.fcpxml`, r.xml, 'application/xml');
+    lastBuild = r;
+    return true;
+  }
+  let lastBuild = null;
+  const GSTEPS = () => {
+    const n = allMarks().length, full = RBS.fcpxml.build(fcpxmlInput(false));
+    return [
+      {t: 'Tell Reel Bin where your footage is', see: 'A folder path that starts with a slash, like /Volumes/DeepBag/Sports/Game 1.', done: 'The path is saved here.',
+        blocks: ['The drive has to be plugged in and showing in Finder. If it is not, Resolve will show your clips as red “Media Offline” later. That is fixable (step 3) but easier to avoid.', 'Finder shortcut: right-click the folder, hold Option, choose “Copy … as Pathname”, paste below.', 'Your footage can be in subfolders. Reel Bin assumes the files sit directly in this folder; if not, Resolve’s Relink fixes it in one click.'],
+        body: `<label class="mini" for="hoFolder">Source clips folder on your Mac</label><input class="inp" id="hoFolder" style="width:100%" value="${RBS.esc(cfg.folder)}" placeholder="/Volumes/DeepBag/Sports Video Archive/Game 1">
+          <div class="grid2" style="margin-top:8px"><div><label class="mini" for="hoExt">Clip file type</label><select class="select" id="hoExt" style="width:100%">${['.MP4', '.MOV', '.MXF', '.mp4', '.mov'].map(e => `<option${(cfg.ext || '.MP4') === e ? ' selected' : ''}>${e}</option>`).join('')}</select></div>
+          <div><label class="mini" for="hoFps">Timeline frame rate</label><select class="select" id="hoFps" style="width:100%">${['29.97', '59.94', '30', '60', '25', '24', '23.976'].map(e => `<option${cfg.fps === e ? ' selected' : ''}>${e}</option>`).join('')}</select></div></div>
+          <button class="btn lime" id="hoS0" style="margin-top:10px">Save and continue</button>`, auto: () => cfg.folder.startsWith('/')},
+      {t: 'Download the one-clip test file', see: 'A file named “Reel Bin Test.fcpxml” lands in your Downloads folder. Safari or Chrome may show a small download arrow.', done: 'The file is in Downloads.',
+        blocks: ['No download appeared: allow downloads from this site in your browser, then press the button again.', 'You do not need to open the file by double-clicking. Resolve opens it in the next step.', 'Why a test first: if anything is off (a path, a version), you find out with one clip in a minute, not with 5 minutes of marks.'],
+        body: `<button class="btn lime" id="hoS1">Download test file</button><p class="hint" style="margin-top:6px">Contains your first mark only, as a timeline named “Reel Bin Test”.</p>`},
+      {t: 'Import the test file into Resolve', see: 'In Resolve: a timeline called “Reel Bin Test” appears in the Media Pool, and opens with one clip on it that has a colored marker.', done: 'You can see that timeline with one clip on it.',
+        blocks: ['Resolve asks you to update: choose “Not now” or finish the update first. Version 21 or newer works. Do not import while an installer is running.', 'Resolve opens on the Project Manager (a list of projects, no editing page): double-click “Untitled Project” or press “New Project”, name it anything. File › Import stays greyed out until a project is open.', 'Menu path: File › Import › Timeline… (the one with an arrow, not “Import Media”). Pick “Reel Bin Test.fcpxml” from Downloads, click Open.', 'An import options box appears: leave the defaults and click OK.', 'The clip is red or says “Media Offline”: right-click it › Relink Selected Clips… › choose your source folder. Expected when the folder path or file type was a guess.', 'Resolve shows an error or an empty timeline: pick “It didn’t work” below and follow what it says.'],
+        body: `<ol class="ho-ol"><li>Open Resolve and open or create a project.</li><li>Choose <b>File › Import › Timeline…</b></li><li>Pick <b>Reel Bin Test.fcpxml</b> from Downloads, then <b>Open</b> and <b>OK</b>.</li></ol>
+          <div class="ho-ans"><button class="btn lime" id="hoWorked">It worked: I see the clip</button><button class="btn ghost" id="hoFailed">It didn’t work</button></div>`},
+      {t: 'Download your full timeline file', see: `A file named “Reel Bin ${stamp()}.fcpxml” in Downloads.`, done: 'The file is in Downloads.',
+        blocks: ['Anything unexpected here: no. This is the same step as before with all your marks.', 'Frame rate and look are not in this file. You apply those in Resolve (look: Color page).'],
+        body: `<button class="btn lime" id="hoS3">Download ${full.marks} mark${full.marks === 1 ? '' : 's'} as ${full.timelines} timeline${full.timelines === 1 ? '' : 's'}</button>`},
+      {t: 'Import it and check the result', see: `Resolve shows ${full.timelines} new timeline${full.timelines === 1 ? '' : 's'} in the Media Pool: “Team · all marks” first, then one per player. Each timeline plays your marks back to back.`, done: `You can open “Team · all marks” and it plays your ${full.marks} marks.`,
+        blocks: ['Same menu as the test: File › Import › Timeline…', 'Timelines appear with names but red clips: Relink (right-click › Relink Selected Clips…) once on the whole Media Pool selection, not clip by clip.', 'Fewer timelines than expected: players only get a timeline if they are tagged on at least one mark.'],
+        body: `<ol class="ho-ol"><li>Choose <b>File › Import › Timeline…</b> again with the new file.</li><li>Open <b>Team · all marks</b> and press Space to play.</li></ol>
+          <div class="ho-ans"><button class="btn lime" id="hoWorked2">Done: it plays my marks</button><button class="btn ghost" id="hoFailed">It didn’t work</button></div>`},
+      {t: 'You are done', see: 'Your marks are timelines in Resolve, trimmed and marked, ready for color, effects, titles and export.', done: 'Nothing left to do here.',
+        blocks: ['Want the look, vertical framing, name bug and render queue built for you? That is the helper app under Advanced. It needs Resolve’s Scripts menu, which free Resolve 21 may not have.'],
+        body: `<button class="btn ghost" id="hoRestart">Start over</button>`}
+    ];
+  };
+  function renderGuide(){
+    const steps = GSTEPS(), n = steps.length;
+    if(!steps[guide.step]) guide.step = 0;
+    const cur = guide.step;
+    $('hoProg').textContent = cur >= n - 1 ? 'Finished' : `Step ${cur + 1} of ${n - 1}`;
+    $('hoProg').className = 'chip ' + (cur >= n - 1 ? 'k-lime' : 'k-grey');
+    const nm = allMarks().length, full = RBS.fcpxml.build(fcpxmlInput(false));
+    $('hoGoal').textContent = nm ? `Resolve shows ${full.timelines} timeline${full.timelines === 1 ? '' : 's'} (Team, then each player) and each one plays your ${nm} mark${nm === 1 ? '' : 's'}.` : 'Add marks in Mark first. Then come back here.';
+    $('hoMeter').innerHTML = steps.slice(0, n - 1).map((s, i) => `<i class="${i < cur ? 'on' : i === cur ? 'now' : ''}"></i>`).join('');
+    $('hoSteps').innerHTML = steps.map((s, i) => {
+      const state = i < cur ? 'done' : i === cur ? 'cur' : 'next';
+      const head = `<span class="bn">${i < cur ? '✓' : i + 1}</span><span class="bt"><b>${RBS.esc(s.t)}</b>`;
+      if(state !== 'cur') return `<div class="bstep ho-step ${state}">${head}</span></div>`;
+      return `<div class="bstep ho-step cur">${head}
+        <div class="ho-see"><small>You’ll see</small><span>${RBS.esc(s.see)}</span></div>
+        <div class="ho-body">${s.body}</div>
+        <div class="ho-done"><small>Done when</small><span>${RBS.esc(s.done)}</span></div>
+        <details class="ho-block"><summary>If something is blocking you</summary><ul>${s.blocks.map(b => `<li>${RBS.esc(b)}</li>`).join('')}</ul></details>
+        ${i > 0 ? '<button class="btn sm ghost ho-back" id="hoBack">Back</button>' : ''}</span></div>`;
+    }).join('');
+    const go = (d) => { guide.step = Math.max(0, Math.min(n - 1, guide.step + d)); guide.failed = ''; saveGuide(); renderGuide(); };
+    const on = (id, fn) => { const el = $(id); if(el) el.addEventListener('click', fn); };
+    on('hoBack', () => go(-1));
+    on('hoS0', () => { readHoFields(); if(!cfg.folder.startsWith('/')){ RBS.toast('The path starts with a slash. Use the Finder shortcut above.', 'orange'); $('hoFolder').focus(); return; } saveCfg(); go(1); });
+    on('hoS1', () => { if(saveTimeline(true)) go(1); });
+    on('hoS3', () => { if(saveTimeline(false)){ RBS.emit('step-done', {step: 'handoff', next: null}); go(1); } });
+    on('hoWorked', () => go(1));
+    on('hoWorked2', () => go(1));
+    on('hoRestart', () => { guide.step = 0; guide.failed = ''; saveGuide(); renderGuide(); });
+    on('hoFailed', () => { guide.failed = 'start'; saveGuide(); renderHelp(); });
+    ['hoFolder', 'hoExt', 'hoFps'].forEach(id => { const el = $(id); if(el) el.addEventListener('change', readHoFields); });
+    renderHelp();
+  }
+  function readHoFields(){
+    const f = $('hoFolder'), e = $('hoExt'), p = $('hoFps');
+    if(f){ cfg.folder = clean(f.value); $('rsFolder').value = cfg.folder; }
+    if(e) cfg.ext = e.value;
+    if(p){ cfg.fps = p.value; $('rsFps').value = cfg.fps; }
+    saveCfg();
+  }
+  const HELP = {
+    start: {q: 'What did you see in Resolve?', opts: [
+      ['grey', 'The Import menu is greyed out, or I only see a list of projects', 'Resolve needs an open project first. In the project list, double-click “Untitled Project” or press New Project. Then File › Import › Timeline… works. Try the import again.'],
+      ['red', 'The clip is there but red, or says Media Offline', 'The timeline imported fine; Resolve just cannot find the video. Select the clip, right-click › Relink Selected Clips…, and choose the folder that holds your footage. If it still fails, go back to step 1 and check the folder path and the file type (.MP4 vs .MOV).'],
+      ['err', 'Resolve showed an error, or the timeline is empty', 'Check the version: Resolve menu › About DaVinci Resolve. Older than 18 may reject this file. If you are on 18 or newer, use the Marks file option on the left (JSON + CSV) and tell me the exact error text so I can fix the file.'],
+      ['none', 'Nothing happened after I picked the file', 'Look in the Media Pool (top left) for a timeline named “Reel Bin Test”. If it is not there, try File › Import › Timeline… once more and make sure you chose the .fcpxml file, not a video. If it is still missing, use the Marks file option.']]}
+  };
+  function renderHelp(){
+    const box = $('hoHelp');
+    if(!guide.failed){ box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = `<b>${HELP.start.q}</b><div class="ho-opts">${HELP.start.opts.map((o, i) => `<button class="cp ho-opt${guide.failed === 'o' + i ? ' on' : ''}" data-o="${i}">${RBS.esc(o[1])}</button>`).join('')}</div>${guide.failed.startsWith('o') ? `<div class="ho-fix">${RBS.esc(HELP.start.opts[+guide.failed.slice(1)][2])}</div>` : ''}<button class="btn sm ghost" id="hoHelpClose">Close</button>`;
+    box.querySelectorAll('[data-o]').forEach(b => b.addEventListener('click', () => { guide.failed = 'o' + b.dataset.o; saveGuide(); renderHelp(); }));
+    $('hoHelpClose').addEventListener('click', () => { guide.failed = ''; saveGuide(); renderHelp(); });
+  }
+
   function renderAll(){
     const t = TARGETS.find(x => x.id === target) || TARGETS[0];
     renderTargets(); renderBridge();
     document.querySelectorAll('#view-handoff [data-for]').forEach(el => { el.hidden = !(el.dataset.for === t.id || (el.dataset.for === 'planned' && !t.live)); });
     $('hoPlannedText').textContent = t.plan || '';
     $('hoSettingsTitle').textContent = t.name + ' settings';
-    $('hoBridgeCard').hidden = !t.bridge;
+    $('hoSettingsCard').hidden = t.id === 'resolve';
+    $('hoSendCard').hidden = t.id === 'resolve';
     const go = $('rsGo');
     go.disabled = !t.live;
-    go.textContent = t.live ? (t.id === 'resolve' ? 'Send to Resolve' : 'Download marks') : 'Coming later';
-    $('hoSendHint').hidden = t.id !== 'resolve';
-    if(t.id === 'resolve'){ renderOpts(); refreshSummary(); }
+    go.textContent = t.live ? 'Download marks' : 'Coming later';
+    if(t.id === 'resolve'){ renderOpts(); refreshSummary(); renderGuide(); $('rsSpec2').textContent = $('rsSpec').textContent; }
     else $('rsSpec').textContent = t.id === 'marks' ? 'highlight_marks.json · highlight_marks.csv' : '';
   }
 
@@ -204,7 +314,7 @@
     cfg.size = $('rsSize').value; cfg.codec = $('rsCodec').value;
   }
   function saveCfg(){
-    RBS.set(KEY, {folder: cfg.folder, out: cfg.out, lut: cfg.lut, mix: cfg.mix, fps: cfg.fps, font: cfg.font, size: cfg.size, codec: cfg.codec,
+    RBS.set(KEY, {folder: cfg.folder, ext: cfg.ext, out: cfg.out, lut: cfg.lut, mix: cfg.mix, fps: cfg.fps, font: cfg.font, size: cfg.size, codec: cfg.codec,
       formats: cfg.formats, render: cfg.render, opts: cfg.opts});
   }
   $('rsMix').addEventListener('input', e => { $('rsMixRead').textContent = Math.round(e.target.value * 100) + '%'; });
@@ -227,12 +337,11 @@
     link.href = 'reelbin://open?target=resolve&job=' + encodeURIComponent(name);
     link.hidden = false;
     setTimeout(() => link.click(), 400);    // hands the job to Reel Bin Bridge (browser asks the first time)
-    RBS.toast(bridgeReady() ? `Job with ${count} marks sent. Resolve is opening…` : `Job downloaded. Finish the Bridge setup so Resolve opens by itself.`, bridgeReady() ? 'lime' : 'orange');
-    RBS.emit('step-done', {step: 'handoff', next: null});
+    RBS.toast(bridgeReady() ? `Job with ${count} marks sent. Resolve is opening…` : `Job downloaded. Finish the helper setup above so Resolve opens by itself.`, bridgeReady() ? 'lime' : 'orange');
   }
+  $('rsGoResolve').addEventListener('click', sendResolve);
   $('rsGo').addEventListener('click', () => {
-    if(target === 'resolve') sendResolve();
-    else if(target === 'marks'){
+    if(target === 'marks'){
       if(!allMarks().length){ RBS.toast('Add some marks first', 'orange'); return; }
       document.getElementById('exportJsonBtn').click();
       setTimeout(() => document.getElementById('exportCsvBtn').click(), 300);
@@ -249,5 +358,5 @@
   RBS.on('marks-changed', () => { if(RBS.currentView() === 'handoff') refreshSummary(); });
   RBS.on('status', () => {});
   loadFields(); renderAll();
-  RBS.handoff = {buildJob, toLua, targets: TARGETS};
+  RBS.handoff = {buildJob, toLua, targets: TARGETS, fcpxmlInput};
 })();

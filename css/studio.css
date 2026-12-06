@@ -539,3 +539,23 @@ body.tm-modal-open{overflow:hidden}
 .tm-packlist li{margin:3px 0}
 
 .tm-src{color:var(--tm-muted);font-size:11px;margin-left:6px;white-space:nowrap}
+
+/* ---- Hand-off guide ---- */
+.ho-goal{background:var(--surface-2,#1b1d22);border:1px solid var(--line,#2a2d34);border-left:4px solid #55a630;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.ho-goal small,.ho-see small,.ho-done small{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3,#8a8f98)}
+.ho-goal b{font-size:15px;line-height:1.35}
+.ho-meter{display:flex;gap:4px}.ho-meter i{flex:1;height:6px;border-radius:3px;background:var(--line,#2a2d34)}
+.ho-meter i.on{background:#55a630}.ho-meter i.now{background:#c8a233}
+.ho-step.next{opacity:.5}.ho-step.done .bt b{color:var(--ink-3,#8a8f98)}
+.ho-step.cur{border-color:#c8a233;flex-direction:column;align-items:stretch}
+.ho-step.cur .bt{display:flex;flex-direction:column;gap:10px;width:100%}
+.ho-see,.ho-done{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.4}
+.ho-see{border-left:3px solid #4a62d6;padding-left:10px}.ho-done{border-left:3px solid #55a630;padding-left:10px}
+.ho-body{display:flex;flex-direction:column}.ho-ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.ho-ans{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ho-block summary{cursor:pointer;color:#c8a233;font-size:13px}.ho-block ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.ho-help{border:1px solid #c8a233;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.ho-opts{display:flex;flex-direction:column;gap:6px}.ho-opt{text-align:left;white-space:normal;height:auto;padding:8px 10px}
+.ho-fix{border-left:3px solid #55a630;padding-left:10px;font-size:13px;line-height:1.45}
+.ho-warn{border:1px solid #c8a233;background:rgba(200,162,51,.1);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.45}
+.ho-adv>summary{cursor:pointer;display:flex;gap:8px;align-items:center;padding:12px 14px;list-style:none}.ho-adv>summary b{flex:1;font-size:14px}

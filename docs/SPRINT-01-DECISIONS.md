@@ -119,3 +119,11 @@ Fix in the same change: Style and Team sheets did not open from the Clips home (
 2. Logo: nameplate is in the header. For app icons (home-screen icon) a square version of the mark is still needed.
 3. Answered: Resolve hand-off stays free.
 4. Answered: reframed as templates and effect packs (done).
+
+## Resolve hand-off rebuilt as a guided checklist (after the first real-world attempt failed)
+- Why: the helper-app route gave no expectations, hit a Gatekeeper wall, and a free-Resolve Scripts menu may not exist (21.1+). Nothing was verifiable by the user.
+- Primary route is now a timeline file (FCPXML 1.9, `js/fcpxml.js`) opened with Resolve's File > Import > Timeline. No helper, Terminal or Accessibility.
+- Each step shows: what you'll see, done when, and a collapsed "if something is blocking you". A one-clip test file comes first. "It didn't work" branches to four diagnoses.
+- Helper app kept under Advanced with a pre-check (Workspace menu must show Scripts) and a Gatekeeper pre-warning.
+- Not carried by the file: look, vertical framing, name bug, render queue. Honest limit stated in the UI.
+- Untested: real Resolve import. Structure is validated (XML parses, whole-frame times, escaped names) only.

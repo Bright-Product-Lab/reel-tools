@@ -334,9 +334,43 @@
       </div>
 
       <div class="col">
-        <div class="gp">
-          <div class="ph"><b id="hoSettingsTitle">Settings</b><span class="sp"></span><span class="hint" id="resolveSummary"></span></div>
+        <div class="gp" id="hoGuide" data-for="resolve">
+          <div class="ph"><b>Send to DaVinci Resolve</b><span class="sp"></span><span class="chip k-grey" id="hoProg">Step 1 of 6</span></div>
           <div class="pb" style="display:flex;flex-direction:column;gap:12px">
+            <div class="ho-goal"><small>You're done when</small><b id="hoGoal"></b></div>
+            <div class="ho-meter" id="hoMeter" aria-hidden="true"></div>
+            <p class="hint ho-time">About 5 minutes. Nothing to install. You test with one clip first, then send everything.</p>
+            <div id="hoSteps" style="display:flex;flex-direction:column;gap:8px"></div>
+            <div class="ho-help" id="hoHelp" hidden></div>
+            <p class="hint">First version of this route. The file is checked for structure here, but it has not been through your Resolve yet. If something looks different from what a step says, that is the thing to tell me.</p>
+          </div>
+        </div>
+        <div class="gp" id="hoSettingsCard">
+          <div class="ph"><b id="hoSettingsTitle">Settings</b><span class="sp"></span></div>
+          <div class="pb" style="display:flex;flex-direction:column;gap:12px">
+            <div data-for="marks" style="display:flex;flex-direction:column;gap:10px" hidden>
+              <p>Downloads <span class="mono">highlight_marks.json</span> (marks, rosters and tag libraries, the same file the ffmpeg/Premiere pipeline reads) and <span class="mono">highlight_marks.csv</span>.</p>
+              <p class="hint">Use this for any tool without a bridge, or to hand marks to Claude for a batch render.</p>
+            </div>
+            <div data-for="planned" hidden><p id="hoPlannedText"></p></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="gp" id="hoSendCard">
+          <div class="ph"><b>Send</b></div>
+          <div class="pb" style="display:flex;flex-direction:column;gap:10px">
+            <p class="hint mono" id="rsSpec"></p>
+            <button class="btn lime" id="rsGo" style="height:48px;font-size:16px">Download marks</button>
+          </div>
+        </div>
+        <details class="gp ho-adv" id="hoAdv" data-for="resolve">
+          <summary><b>Advanced: build everything inside Resolve with the helper app</b><span class="chip k-orange" id="hoBridgeChip">Experimental</span></summary>
+          <div class="pb" style="display:flex;flex-direction:column;gap:12px">
+            <div class="ho-warn"><b>Check this before you install anything.</b> In Resolve, open the <b>Workspace</b> menu. If you do not see <b>Scripts</b> there, this route cannot work on your copy of Resolve (Blackmagic moved outside scripting to the paid Studio edition in version 21.1). Use the timeline file above instead.</div>
+            <p class="hint">What it does: a small Mac helper receives the job, opens Resolve and starts a script that builds the timelines, the look, the framing and the render queue. Set it up once.</p>
+            <div id="hoBridgeSteps" style="display:flex;flex-direction:column;gap:8px"></div>
             <div data-for="resolve" style="display:flex;flex-direction:column;gap:12px">
               <div><label class="mini" for="rsProject">Resolve project name</label><input class="inp" id="rsProject" style="width:100%"></div>
               <div><label class="mini" for="rsFolder">Source clips folder on your Mac</label><input class="inp" id="rsFolder" style="width:100%" placeholder="/Volumes/DeepBag/Sports Video Archive/CySprings Men - Scrimmage 11-07"><p class="hint">Finder: right-click the folder, hold Option, choose “Copy … as Pathname”, paste here. Subfolders are searched too.</p></div>
@@ -357,33 +391,14 @@
               <div><label class="mini" for="rsOut">Render folder on your Mac (blank = "Reel Bin Renders" inside the source folder)</label><input class="inp" id="rsOut" style="width:100%" placeholder="(optional)"></div>
               <div><label class="mini">Rendering</label><div class="chips" id="rsRender"></div></div>
               <div><label class="mini">Build</label><div class="chips" id="rsOpts"></div></div>
+              <p class="hint mono" id="rsSpec2"></p>
+              <span class="hint" id="resolveSummary"></span>
+              <button class="btn" id="rsGoResolve" style="height:44px">Send with the helper app</button>
+              <a class="btn ghost" id="rsOpen" href="reelbin://open" hidden>Open Resolve again</a>
+              <p class="hint">The job file holds marks, players, look, framing and file settings. Nothing uploads.</p>
             </div>
-            <div data-for="marks" style="display:flex;flex-direction:column;gap:10px" hidden>
-              <p>Downloads <span class="mono">highlight_marks.json</span> (marks, rosters and tag libraries, the same file the ffmpeg/Premiere pipeline reads) and <span class="mono">highlight_marks.csv</span>.</p>
-              <p class="hint">Use this for any tool without a bridge, or to hand marks to Claude for a batch render.</p>
-            </div>
-            <div data-for="planned" hidden><p id="hoPlannedText"></p></div>
           </div>
-        </div>
-      </div>
-
-      <div class="col">
-        <div class="gp" id="hoBridgeCard">
-          <div class="ph"><b>Reel Bin Bridge</b><span class="sp"></span><span class="chip k-grey" id="hoBridgeChip">Not set up</span></div>
-          <div class="pb" style="display:flex;flex-direction:column;gap:8px">
-            <p class="hint">A small Mac helper that receives the hand-off, opens the companion app and starts the import. Set it up once.</p>
-            <div id="hoBridgeSteps" style="display:flex;flex-direction:column;gap:6px"></div>
-          </div>
-        </div>
-        <div class="gp">
-          <div class="ph"><b>Send</b></div>
-          <div class="pb" style="display:flex;flex-direction:column;gap:10px">
-            <p class="hint mono" id="rsSpec"></p>
-            <button class="btn lime" id="rsGo" style="height:48px;font-size:16px">Send to Resolve</button>
-            <a class="btn ghost" id="rsOpen" href="reelbin://open" hidden>Open Resolve again</a>
-            <p class="hint" id="hoSendHint">The job file holds marks, players, look, framing and file settings. Nothing uploads. Resolve opens and builds the project by itself; if no project is open yet, it starts as soon as you open one.</p>
-          </div>
-        </div>
+        </details>
       </div>
     </div>
   </section>
@@ -404,6 +419,7 @@
 <script src="js/shell.js"></script>
 <script src="js/marker.js"></script>
 <script src="js/vertical.js"></script>
+<script src="js/fcpxml.js"></script>
 <script src="js/handoff.js"></script>
 <script src="js/tm/pricing.js"></script>
 <script src="js/tm/tokens.js"></script>

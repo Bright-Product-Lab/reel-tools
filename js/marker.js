@@ -405,10 +405,10 @@
       try{
         const url = URL.createObjectURL(file);
         if(existing){
-          Object.assign(existing, {file, url, capturedAt: existing.capturedAt || file.lastModified || null});
+          Object.assign(existing, {file, url, fileName: file.name, capturedAt: existing.capturedAt || file.lastModified || null});
           probeDuration(existing); relinked++;
         } else {
-          const clip = {id: file.name + '_' + file.size, name, file, url, fps: null, duration: null, segments: [], jerseyFlags: {}, marks: [], capturedAt: file.lastModified || null};
+          const clip = {id: file.name + '_' + file.size, name, file, fileName: file.name, url, fps: null, duration: null, segments: [], jerseyFlags: {}, marks: [], capturedAt: file.lastModified || null};
           clips.push(clip); probeDuration(clip); added++;
         }
         const t = activeTeam();

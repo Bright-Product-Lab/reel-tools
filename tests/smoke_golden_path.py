@@ -186,7 +186,30 @@ with sync_playwright() as p:
 
     # --- Resolve hand-off still builds a job (with FX as data) ---
     page.evaluate('RBS.go("handoff")'); page.wait_for_timeout(300)
-    check('hand-off view renders', page.locator('#rsGo').is_visible())
+    check('hand-off guide renders', page.locator('#hoSteps .ho-step.cur').is_visible() and page.locator('#hoGoal').is_visible())
+    # guided Resolve hand-off: step 1 -> test file -> worked -> full file; XML must parse
+    check('guide starts at step 1 with expectations', page.locator('.ho-step.cur .ho-see').count() == 1 and page.locator('.ho-step.cur .ho-done').count() == 1 and page.locator('.ho-step.cur .ho-block').count() == 1)
+    page.fill('#hoFolder', 'nope'); page.click('#hoS0'); page.wait_for_timeout(200)
+    check('bad folder path blocks step 1', page.locator('#hoS0').count() == 1)
+    page.fill('#hoFolder', '/Volumes/Deep Bag/Game 1'); page.click('#hoS0'); page.wait_for_timeout(200)
+    with page.expect_download() as dl: page.click('#hoS1')
+    tf = dl.value; tpath = os.path.join(OUT, 'test.fcpxml'); tf.save_as(tpath)
+    import xml.dom.minidom as md
+    tdoc = md.parse(tpath)
+    check('test file is named Reel Bin Test.fcpxml and parses', tf.suggested_filename == 'Reel Bin Test.fcpxml' and tdoc.documentElement.tagName == 'fcpxml')
+    check('test file has exactly one clip', len(tdoc.getElementsByTagName('asset-clip')) == 1, len(tdoc.getElementsByTagName('asset-clip')))
+    page.click('#hoFailed'); page.wait_for_timeout(150)
+    check('didn\'t-work branch lists blockers', page.locator('#hoHelp .ho-opt').count() == 4)
+    page.click('#hoHelp .ho-opt >> nth=1'); page.wait_for_timeout(150)
+    check('diagnosis shows a fix', 'Relink' in page.locator('#hoHelp .ho-fix').inner_text())
+    page.click('#hoHelpClose'); page.click('#hoWorked'); page.wait_for_timeout(150)
+    with page.expect_download() as dl2: page.click('#hoS3')
+    fp = os.path.join(OUT, 'full.fcpxml'); dl2.value.save_as(fp)
+    fdoc = md.parse(fp)
+    check('full file parses with a Team timeline plus player timelines', len(fdoc.getElementsByTagName('project')) >= 2, len(fdoc.getElementsByTagName('project')))
+    page.click('#hoWorked2'); page.wait_for_timeout(150)
+    check('guide ends on a finished state', 'finished' in page.locator('#hoProg').inner_text().lower())
+    check('helper app is demoted under Advanced (closed by default)', page.evaluate('!document.getElementById("hoAdv").open'))
 
     # --- export / import marks with FX ---
     page.evaluate('RBS.go("marker")'); page.click('#marksToggle'); page.wait_for_timeout(300)

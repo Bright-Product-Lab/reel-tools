@@ -291,3 +291,50 @@ test('api/hype: sends only play metadata to Claude, returns parsed JSON, survive
   r = fakeRes(); await hypeApi.handler({method: 'POST', body: goodBody}, r, {env: {ANTHROPIC_API_KEY: 'k'}, fetch: async () => { throw new Error('net'); }});
   assert.equal(r.code, 502);
 });
+
+/* ---------------- Resolve timeline file (FCPXML) ---------------- */
+const fcpxml = require('../js/fcpxml.js');
+const fxIn = () => ({project: 'Anthony MS', folder: '/Volumes/Deep Bag/Sports #1', fps: '29.97', ext: '.MP4', size: 'hd',
+  clips: {MVI_0768: {fps: 29.97, duration: 120, w: 1920, h: 1080, fileName: 'MVI_0768.MP4'}, A011C010: {fps: 59.94, duration: 90, w: 1920, h: 1080}},
+  marks: [
+    {clip: 'MVI_0768', start: 10.5, end: 14.2, players: [{name: 'Jackson', number: '3'}], plays: ['Layup'], category: 'Team', notes: ['nice <finish> & "go"']},
+    {clip: 'A011C010', start: 5, end: 9, players: [{name: 'Jackson', number: '3'}, {name: 'Tiago', number: '12'}], plays: ['Steal'], category: 'Team', notes: []}
+  ]});
+test('fcpxml: one team timeline plus one per player, every mark trimmed to its in/out', () => {
+  const r = fcpxml.build(fxIn());
+  assert.equal(r.timelines, 3);          // Team + Jackson + Tiago
+  assert.equal(r.clips, 2);
+  assert.equal(r.marks, 2);
+  assert.equal((r.xml.match(/<project /g) || []).length, 3);
+  assert.equal((r.xml.match(/<asset-clip /g) || []).length, 2 + 2 + 1);   // team 2, Jackson 2, Tiago 1
+  assert.match(r.xml, /<fcpxml version="1\.9">/);
+});
+test('fcpxml: times sit on whole frames of the right grid', () => {
+  const r = fcpxml.build(fxIn());
+  // 3.7 s at 29.97 = 111 frames of 1001/30000s
+  assert.match(r.xml, /duration="111111\/30000s"/);
+  // start 10.5 s on a 29.97 asset = 315 frames
+  assert.match(r.xml, /start="315315\/30000s"/);
+  // 59.94 asset: 5 s = 300 frames of 1001/60000s
+  assert.match(r.xml, /start="300300\/60000s"/);
+  for(const m of r.xml.matchAll(/(?:start|duration|offset)="(\d+)\/(\d+)s"/g)) assert.ok(Number(m[1]) % 1001 === 0 || Number(m[1]) % 100 === 0 || m[1] === '0', m[0]);
+});
+test('fcpxml: media path is a percent-encoded file URL; names are XML-escaped; well formed', () => {
+  const r = fcpxml.build(fxIn());
+  assert.match(r.xml, /src="file:\/\/\/Volumes\/Deep%20Bag\/Sports%20%231\/MVI_0768\.MP4"/);
+  assert.match(r.xml, /A011C010\.MP4/);                                  // unknown file name falls back to clip name + chosen type
+  assert.match(r.xml, /nice &lt;finish&gt; &amp; &quot;go&quot;/);
+  const stack = []; let ok = true;
+  for(const m of r.xml.replace(/<\?[^>]*\?>|<!DOCTYPE[^>]*>/g, '').matchAll(/<(\/?)([A-Za-z-]+)[^>]*?(\/?)>/g)){
+    if(m[3]) continue;
+    if(m[1]){ if(stack.pop() !== m[2]) ok = false; } else stack.push(m[2]);
+  }
+  assert.ok(ok && stack.length === 0, 'tags balance');
+});
+test('fcpxml: the 1-clip test file has one timeline and one clip, and unknown fps is flagged', () => {
+  const inp = fxIn(); inp.limit = 1; inp.project = 'Reel Bin Test'; delete inp.clips.MVI_0768.fps;
+  const r = fcpxml.build(inp);
+  assert.equal(r.timelines, 1); assert.equal(r.marks, 1);
+  assert.match(r.xml, /<project name="Reel Bin Test">/);
+  assert.ok(r.warnings.some(w => w.includes('MVI_0768')));
+});
