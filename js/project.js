@@ -70,10 +70,10 @@
       row(1, 'Name this project', !!P.name && folderDone, `<input class="inp" id="pjName" style="width:100%" value="${esc(nameVal)}" aria-label="Project name">`) +
       row(2, 'Create the project folder', folderDone,
         folderDone ? `<span class="pj-ok">${esc(P.parentName)} › ${esc(P.rootName)} › Clips (empty, ready)</span><button class="btn sm ghost" id="pjFolder">Change</button>`
-        : (hasPicker() ? '<button class="btn lime" id="pjFolder">Choose where it goes</button>' : '<span class="pj-warn">This browser cannot create folders. Use Chrome. Clips will go to Downloads.</span>')) +
+        : (hasPicker() ? '<button class="btn lime" id="pjFolder">Choose where it goes</button><span class="pj-hint-line">Pick a folder you made for this, like Sports › Game 1. Chrome refuses a whole drive (like DeepBag), Desktop, Documents, Downloads or your home folder: “contains system files”. If you see that box, press Choose a different folder and go one level in.</span>' : '<span class="pj-warn">This browser cannot create folders. Use Chrome. Clips will go to Downloads.</span>')) +
       row(3, 'Pick the footage folder (stays where it is)', srcDone,
         srcDone ? `<span class="pj-ok">${esc(P.sourceName)} · found ${P.found} of ${P.wanted} clip${P.wanted === 1 ? '' : 's'}</span>${P.found < P.wanted ? `<span class="pj-warn">Not found: ${esc((P.missing || []).slice(0, 4).join(', '))}${(P.missing || []).length > 4 ? '…' : ''}. Load those clips from this folder or pick another.</span>` : ''}<button class="btn sm ghost" id="pjSource">Change</button>`
-        : (hasPicker() ? '<button class="btn" id="pjSource">Choose the footage folder</button>' : '')) +
+        : (hasPicker() ? '<button class="btn" id="pjSource">Choose the footage folder</button><span class="pj-hint-line">Pick a folder you made for this, like Sports › Game 1. Chrome refuses a whole drive (like DeepBag), Desktop, Documents, Downloads or your home folder: “contains system files”. If you see that box, press Choose a different folder and go one level in.</span>' : '')) +
       `<div class="pj-row ${P.sourcePath ? 'done' : ''}"><span class="pj-n">${P.sourcePath ? '✓' : 4}</span><div class="pj-b"><b>Full path of the footage folder (only Resolve needs it)</b><input class="inp" id="pjPath" style="width:100%" value="${esc(P.sourcePath)}" placeholder="/Volumes/DeepBag/Sports/Game 1"><span class="pj-hint-line">Finder: right-click the folder, hold Option, “Copy … as Pathname”.</span></div></div>` +
       (msg ? `<div class="notice err" style="margin:0 0 12px"><span class="nd"></span><div class="nb"><b>${esc(msg)}</b></div></div>` : '') +
       `<button class="btn lime cd-go" id="pjDone" ${folderDone ? '' : 'disabled'}>Save project</button>`;
@@ -83,12 +83,12 @@
     const f = $('pjFolder');
     if(f) f.addEventListener('click', async () => {
       try { await chooseProjectFolder(nm()); paint(); }
-      catch(e){ if(e && e.name !== 'AbortError') paint('Could not create the folder: ' + (e.message || e)); }
+      catch(e){ if(e && e.name !== 'AbortError') paint(/system files|not allowed|Security/i.test((e.name || '') + (e.message || '')) ? 'Chrome would not open that folder. Pick a folder inside the drive (for example Sports › Game 1), not the drive itself, Desktop, Documents or Downloads.' : 'Could not create the folder: ' + (e.message || e)); }
     });
     const s = $('pjSource');
     if(s) s.addEventListener('click', async () => {
       try { await chooseSource(); paint(); }
-      catch(e){ if(e && e.name !== 'AbortError') paint('Could not read that folder: ' + (e.message || e)); }
+      catch(e){ if(e && e.name !== 'AbortError') paint(/system files|not allowed|Security/i.test((e.name || '') + (e.message || '')) ? 'Chrome would not open that folder. Pick the folder that holds your video files (for example Sports › Game 1), not the whole drive, Desktop, Documents or Downloads.' : 'Could not read that folder: ' + (e.message || e)); }
     });
     $('pjDone').addEventListener('click', () => { P.name = nm(); save(); close(); RBS.emit('project-changed', P); const cb = after; after = null; if(cb) cb(); });
   }
