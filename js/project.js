@@ -26,7 +26,7 @@
     return [t && t.name, t && t.opponent ? 'vs ' + t.opponent : '', ds].filter(Boolean).join(' ') || 'Reel Bin Project';
   };
   const clipNames = () => (RBS.marker ? RBS.marker.clips() : []).map(c => c.name);
-  const ready = () => !!(P.name && P.rootName);
+  const ready = () => !!(P.name && (P.rootName || P.skipFolder));
 
   // Handle for the Clips folder. Must be called from a click so the permission prompt can show.
   async function clipsHandle(){
@@ -38,7 +38,7 @@
     const parent = await window.showDirectoryPicker({mode: 'readwrite', id: 'reelbin-projects'});
     const made = await lib.createLayout(parent, name);
     await putH('clips', made.subs.Clips); await putH('marks', made.subs.Marks); await putH('root', made.root);
-    P.name = name; P.rootName = made.rootName; P.parentName = parent.name; save();
+    P.skipFolder = false; P.name = name; P.rootName = made.rootName; P.parentName = parent.name; save();
     return made;
   }
   async function chooseSource(){
@@ -77,7 +77,8 @@
       `<div class="pj-row ${P.sourcePath ? 'done' : ''}"><span class="pj-n">${P.sourcePath ? '✓' : 4}</span><div class="pj-b"><b>Full path of the footage folder (only Resolve needs it)</b><input class="inp" id="pjPath" style="width:100%" value="${esc(P.sourcePath)}" placeholder="/Volumes/DeepBag/Sports/Game 1"><span class="pj-hint-line">Finder: right-click the folder, hold Option, “Copy … as Pathname”.</span></div></div>` +
       (msg ? `<div class="notice err" style="margin:0 0 12px"><span class="nd"></span><div class="nb"><b>${esc(msg)}</b></div></div>` : '') +
       (folderDone ? '' : '<p class="pj-warn" style="margin:0 0 8px">Save project unlocks when step 2 shows a ✓. Press “Choose where it goes”, pick a folder, then press “Edit files” if Chrome asks.</p>') +
-      `<button class="btn lime cd-go" id="pjDone" ${folderDone ? '' : 'disabled'}>Save project</button>`;
+      `<button class="btn lime cd-go" id="pjDone" ${folderDone ? '' : 'disabled'}>Save project</button>` +
+      (folderDone ? '' : '<button class="btn sm ghost" id="pjSkip" style="margin-top:8px">Skip for now: save clips to Downloads</button>');
     const nm = () => { const v = lib.safe($('pjName').value); return v || defaultName(); };
     $('pjName').addEventListener('change', () => { P.name = nm(); save(); });
     $('pjPath').addEventListener('change', () => { P.sourcePath = $('pjPath').value.trim().replace(/^['"]|['"]$/g, ''); save(); paint(); });
@@ -91,6 +92,8 @@
       try { await chooseSource(); paint(); }
       catch(e){ if(e && e.name !== 'AbortError') paint(/system files|not allowed|Security/i.test((e.name || '') + (e.message || '')) ? 'Chrome would not open that folder. Pick the folder that holds your video files (for example Sports › Game 1), not the whole drive, Desktop, Documents or Downloads.' : 'Could not read that folder: ' + (e.message || e)); }
     });
+    const sk = $('pjSkip');
+    if(sk) sk.addEventListener('click', () => { P.name = nm(); P.skipFolder = true; save(); close(); RBS.emit('project-changed', P); const cb = after; after = null; if(cb) cb(); });
     $('pjDone').addEventListener('click', () => { P.name = nm(); save(); close(); RBS.emit('project-changed', P); const cb = after; after = null; if(cb) cb(); });
   }
   function open(cb){ after = cb || null; box.hidden = false; paint(); }

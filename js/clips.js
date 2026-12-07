@@ -147,7 +147,7 @@
   $('clipsX').addEventListener('click', close); $('clipsScrim').addEventListener('click', () => { if(!running) close(); });
 
   function showIntro(){
-    const p = plan(), n = counts(p), canDir = !!window.showDirectoryPicker, mime = pickMime(), PJ = RBS.project.get(), pjReady = RBS.project.ready();
+    const p = plan(), n = counts(p), canDir = !!window.showDirectoryPicker && !(RBS.project.get().skipFolder && !RBS.project.get().rootName), mime = pickMime(), PJ = RBS.project.get(), pjReady = RBS.project.ready();
     if(!n.marks){ body().innerHTML = '<p class="cd-big">There are no marks to cut yet.</p><button class="btn lime" id="cdGoMark">Back to Mark</button>'; $('cdGoMark').onclick = close; return; }
     const secs = Math.round(p.reduce((s, x) => s + (x.m.end - x.m.start) / (x.speed || 1), 0));
     body().innerHTML = `<p class="cd-big">${n.marks} mark${n.marks === 1 ? '' : 's'} become ${n.files} clip file${n.files === 1 ? '' : 's'}.</p>
