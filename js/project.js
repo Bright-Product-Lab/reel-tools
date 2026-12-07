@@ -76,6 +76,7 @@
         : (hasPicker() ? '<button class="btn" id="pjSource">Choose the footage folder</button><span class="pj-hint-line">Pick a folder you made for this, like Sports › Game 1. Chrome refuses a whole drive (like DeepBag), Desktop, Documents, Downloads or your home folder: “contains system files”. If you see that box, press Choose a different folder and go one level in.</span>' : '')) +
       `<div class="pj-row ${P.sourcePath ? 'done' : ''}"><span class="pj-n">${P.sourcePath ? '✓' : 4}</span><div class="pj-b"><b>Full path of the footage folder (only Resolve needs it)</b><input class="inp" id="pjPath" style="width:100%" value="${esc(P.sourcePath)}" placeholder="/Volumes/DeepBag/Sports/Game 1"><span class="pj-hint-line">Finder: right-click the folder, hold Option, “Copy … as Pathname”.</span></div></div>` +
       (msg ? `<div class="notice err" style="margin:0 0 12px"><span class="nd"></span><div class="nb"><b>${esc(msg)}</b></div></div>` : '') +
+      (folderDone ? '' : '<p class="pj-warn" style="margin:0 0 8px">Save project unlocks when step 2 shows a ✓. Press “Choose where it goes”, pick a folder, then press “Edit files” if Chrome asks.</p>') +
       `<button class="btn lime cd-go" id="pjDone" ${folderDone ? '' : 'disabled'}>Save project</button>`;
     const nm = () => { const v = lib.safe($('pjName').value); return v || defaultName(); };
     $('pjName').addEventListener('change', () => { P.name = nm(); save(); });
@@ -83,7 +84,7 @@
     const f = $('pjFolder');
     if(f) f.addEventListener('click', async () => {
       try { await chooseProjectFolder(nm()); paint(); }
-      catch(e){ if(e && e.name !== 'AbortError') paint(/system files|not allowed|Security/i.test((e.name || '') + (e.message || '')) ? 'Chrome would not open that folder. Pick a folder inside the drive (for example Sports › Game 1), not the drive itself, Desktop, Documents or Downloads.' : 'Could not create the folder: ' + (e.message || e)); }
+      catch(e){ if(e && e.name === 'AbortError') paint('No folder was chosen. Press the button again and pick a folder inside your drive.'); else if(e) paint(/system files|not allowed|Security/i.test((e.name || '') + (e.message || '')) ? 'Chrome would not open that folder. Pick a folder inside the drive (for example Sports › Game 1), not the drive itself, Desktop, Documents or Downloads.' : 'Could not create the folder: ' + (e.message || e)); }
     });
     const s = $('pjSource');
     if(s) s.addEventListener('click', async () => {
