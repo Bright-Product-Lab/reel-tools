@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+.vercel
+*.mp4
+*.mov
+smoke-out/
+testclips/
+__pycache__/
